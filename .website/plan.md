@@ -57,6 +57,7 @@ Job: update · Stack: React 19.2.8 + Vite 7.3.8 + TypeScript 5.9 + Tailwind CSS 
 | 28 | Build the reviewed sample-week flow from goals, commitments, working hours, energy, and protected time with a deterministic offline fallback | impeccable shape → build → proof-of-work | 27 | done |
 | 29 | Build the phone-first routine workspace with day/week views, Fixed/Flexible/Any-day scheduling, completion, skip, drag-to-day, explicit move, and undo | impeccable build → adapt → delight | 27, 28 | done |
 | 30 | Verify routine creation and manipulation on phone and desktop, update the product/design contracts, then ship | impeccable audit → finish review → document | 27, 28, 29 | done |
+| 31 | Make manual routine creation the default, replace prose commitment parsing with structured goal/day/time/duration controls, and keep AI as an optional reviewed draft | impeccable distill → clarify → build → proof-of-work | 30 | done |
 
 ## Direction contract
 

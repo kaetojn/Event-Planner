@@ -562,7 +562,15 @@ ${plan.budget ? `Whole-plan budget: $${plan.budget}.\n` : ''}${grounded ? `Place
 
 async function draftRoutine(env, body) {
   const goalsText = String(body.goals || '').trim().slice(0, 1800);
-  const commitments = String(body.commitments || '').trim().slice(0, 1800);
+  const structuredCommitments = (Array.isArray(body.commitmentDetails) ? body.commitmentDetails : []).slice(0, 20).map(item => ({
+    title: String(item?.title || '').trim().slice(0, 120),
+    day: Number.isInteger(+item?.day) && +item.day >= 0 && +item.day <= 6 ? +item.day : 0,
+    time: validTime(item?.time) ? item.time : '09:00',
+    duration: Math.min(180, Math.max(15, Math.round(+item?.duration || 60))),
+  })).filter(item => item.title);
+  const commitments = structuredCommitments.length
+    ? structuredCommitments.map(item => `${['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][item.day]} ${item.time} · ${item.duration} minutes · ${item.title}`).join('\n')
+    : String(body.commitments || '').trim().slice(0, 1800);
   const weekStart = /^\d{4}-\d{2}-\d{2}$/.test(body.weekStart) ? body.weekStart : stamp().slice(0, 10);
   const workingStart = validTime(body.workingStart) ? body.workingStart : '08:00';
   const workingEnd = validTime(body.workingEnd) && toMin(body.workingEnd) > toMin(workingStart) ? body.workingEnd : '18:00';

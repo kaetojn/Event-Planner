@@ -42,7 +42,8 @@ The jobs, in priority order:
 - A **routine template** describes reusable weekly work. The dated items it generates are independent occurrences, so completing, skipping, or moving one does not rewrite the template.
 - Items can be **Fixed** at a time, **Flexible** on a chosen day, or held in **Any day this week** until they fit.
 - Goals may carry weekly targets. Progress is expressed as work completed this week, without streaks or punitive gamification.
-- The week builder combines goals, commitments, working hours, energy preferences, and protected time into a draft. The planner reviews that draft before activating it.
+- Manual setup is the default: goals use explicit weekly targets, and fixed commitments use separate title, day, time, and duration fields. The planner can open the routine and continue adding items without AI.
+- AI is an optional drafting tool. It combines the same structured goals and commitments with working hours, energy preferences, and protected time, then requires review before activation.
 - Day view is the phone default; week overview is a separate planning surface. Long-press drag is enhanced by an explicit Day control in the editor, and every move can be undone.
 - Routines are private by default. Notifications, two-way calendar sync, and household collaboration are deferred.
 

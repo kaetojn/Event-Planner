@@ -27,6 +27,7 @@ export interface RoutineDraftInput {
   title: string;
   goals: string;
   commitments: string;
+  commitmentDetails?: { title: string; day: number; time: string; duration: number }[];
   workingStart: string;
   workingEnd: string;
   energy: RoutineModel['brief']['energy'];
@@ -53,16 +54,20 @@ export function localRoutineDraft(input: RoutineDraftInput): RoutineDraft {
     templates.push({ id: uid(), title: goal.title, goalId: goal.id, schedule: 'flexible', days: [...new Set(days)], start: focusStart, duration: 45, order: index, active: true, effectiveFrom: input.weekStart });
   });
 
-  const commitmentPattern = /^(mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\s+(?:(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s+)?(.+)$/i;
-  lines(input.commitments).slice(0, 20).forEach((line, index) => {
-    const match = line.match(commitmentPattern);
-    const day = match ? dayIndex(match[1]) : index % 5;
-    let hour = match?.[2] ? +match[2] : 9;
-    const minute = match?.[3] ?? '00';
-    if (match?.[4]?.toLowerCase() === 'pm' && hour < 12) hour += 12;
-    if (match?.[4]?.toLowerCase() === 'am' && hour === 12) hour = 0;
-    templates.push({ id: uid(), title: match?.[5] ?? line, schedule: 'fixed', days: [day], start: `${String(hour).padStart(2, '0')}:${minute}`, duration: 60, order: templates.length, active: true, effectiveFrom: input.weekStart });
-  });
+  if (input.commitmentDetails?.length) {
+    input.commitmentDetails.slice(0, 20).forEach(item => templates.push({ id: uid(), title: item.title, schedule: 'fixed', days: [Math.min(6, Math.max(0, item.day))], start: item.time, duration: item.duration, order: templates.length, active: true, effectiveFrom: input.weekStart }));
+  } else {
+    const commitmentPattern = /^(mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\s+(?:(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s+)?(.+)$/i;
+    lines(input.commitments).slice(0, 20).forEach((line, index) => {
+      const match = line.match(commitmentPattern);
+      const day = match ? dayIndex(match[1]) : index % 5;
+      let hour = match?.[2] ? +match[2] : 9;
+      const minute = match?.[3] ?? '00';
+      if (match?.[4]?.toLowerCase() === 'pm' && hour < 12) hour += 12;
+      if (match?.[4]?.toLowerCase() === 'am' && hour === 12) hour = 0;
+      templates.push({ id: uid(), title: match?.[5] ?? line, schedule: 'fixed', days: [day], start: `${String(hour).padStart(2, '0')}:${minute}`, duration: 60, order: templates.length, active: true, effectiveFrom: input.weekStart });
+    });
+  }
 
   if (!templates.length) templates.push({ id: uid(), title: 'Plan the week', schedule: 'flexible', days: [0], duration: 30, order: 0, active: true, effectiveFrom: input.weekStart });
   return { goals, templates, notes: ['Flexible work is spread across weekdays.', 'Fixed commitments keep the times you provided.', 'Anything that does not fit can stay in the weekly pool.'] };

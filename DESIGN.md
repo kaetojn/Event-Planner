@@ -277,7 +277,8 @@ Components feel precise, restrained, and thumb-ready. Interactive controls keep 
 - **Week overview:** All seven days remain in the same narrow reading column. It is a drafting table, not a desktop calendar grid or multi-panel dashboard.
 - **Movement:** A 320ms hold starts drag-to-day movement; the editor's Day selector is the accessible equivalent. Every successful move exposes a short-lived Undo action.
 - **Progress:** Weekly completion and goal targets use compact fractions and plain language. Never add streak flames, celebratory confetti, or shame-based overdue styling.
-- **Generation:** AI produces a reviewable sample week from goals and constraints. Generated items use the ordinary routine row; they do not receive artifact-card styling.
+- **Creation:** Manual setup leads. Goals use one titled row with a weekly-target select; commitments use labelled day, time, and duration controls. Never ask the planner to encode calendar data in prose.
+- **Generation:** AI is a secondary, explicitly chosen path that produces a reviewable sample from the same structured inputs. Generated items use the ordinary routine row; they do not receive artifact-card styling.
 
 ## Do's and Don'ts
 
