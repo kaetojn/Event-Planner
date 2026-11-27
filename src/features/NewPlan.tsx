@@ -40,7 +40,7 @@ export function NewPlan() {
   return (
     <Page className="gap-8">
       <header className="flex items-center gap-4">
-        <IconButton label={step === 1 ? 'Back to your plans' : 'Previous question'} onClick={() => (step === 1 ? go('/') : setStep(step - 1))} className="-ml-3"><Back /></IconButton>
+        <IconButton label={step === 1 ? 'Back to planning choices' : 'Previous question'} onClick={() => (step === 1 ? go('/new') : setStep(step - 1))} className="-ml-3"><Back /></IconButton>
         <div role="img" aria-label={`Question ${step} of ${STEPS}`} className="grid flex-1 grid-cols-5 gap-1.5">
           {Array.from({ length: STEPS }, (_, i) => <span key={i} className={`h-1 rounded-full transition-colors ${i < step ? 'bg-accent' : 'bg-edge'}`} />)}
         </div>
@@ -50,7 +50,7 @@ export function NewPlan() {
       <div key={step} className="stagger flex flex-1 flex-col gap-8">
         {step === 1 && (<>
           <Question title={<>What are we <em>planning</em>?</>} />
-          <div className="flex flex-col gap-3">{KINDS.map(k => <Choice key={k.id} selected={kind === k.id} title={k.label} hint={k.hint} onClick={() => setKind(k.id)} />)}</div>
+          <div className="flex flex-col gap-3">{KINDS.filter(k => k.id !== 'routine').map(k => <Choice key={k.id} selected={kind === k.id} title={k.label} hint={k.hint} onClick={() => setKind(k.id)} />)}</div>
         </>)}
         {step === 2 && (<>
           <Question eyebrow={kindLabel} title={<>Where and <em>when</em>?</>} note="A city, a hotel or a venue. Suggestions and travel times will be worked out from here." />

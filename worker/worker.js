@@ -362,6 +362,12 @@ async function route(request, env, path) {
     return ok(await suggest(env, doc.plan, user.profile || {}, body));
   }
 
+  if (path === '/routine/draft') {
+    const body = await readJson(request);
+    await limit(env, `ai:${user.id}:${stamp().slice(0, 10)}`, +env.AI_DAILY_LIMIT || 30, DAY, 'You have reached today\'s limit for planning. It resets tomorrow.');
+    return ok({ draft: await draftRoutine(env, body) });
+  }
+
   throw new HttpError(404, 'Unknown path');
 }
 
@@ -554,6 +560,49 @@ ${plan.budget ? `Whole-plan budget: $${plan.budget}.\n` : ''}${grounded ? `Place
   return { suggestions, grounded };
 }
 
+async function draftRoutine(env, body) {
+  const goalsText = String(body.goals || '').trim().slice(0, 1800);
+  const commitments = String(body.commitments || '').trim().slice(0, 1800);
+  const weekStart = /^\d{4}-\d{2}-\d{2}$/.test(body.weekStart) ? body.weekStart : stamp().slice(0, 10);
+  const workingStart = validTime(body.workingStart) ? body.workingStart : '08:00';
+  const workingEnd = validTime(body.workingEnd) && toMin(body.workingEnd) > toMin(workingStart) ? body.workingEnd : '18:00';
+  if (!goalsText) throw new HttpError(400, 'Add at least one goal or task.');
+  const system = `You build one realistic sample week from a person's goals and fixed commitments. Reply with a JSON array only.
+Each element must be {"title":"short task name","goal":"matching goal name or empty string","day":0,"schedule":"fixed or flexible or pool","start":"HH:MM or null","duration":45,"weekly_target":1}.
+Monday is day 0 and Sunday is day 6. Fixed commitments must keep their supplied day and time. Flexible work should be distributed without collisions and placed during the person's working window. Use pool when work cannot fit honestly. Duration is 15 to 180 minutes. Do not schedule protected time. Do not invent commitments. Keep the result to 30 items or fewer. Use sentence case.`;
+  const prompt = `Week starts ${weekStart}.
+Goals and tasks:\n${goalsText}
+Fixed commitments:\n${commitments || 'None supplied'}
+Working window: ${workingStart} to ${workingEnd}.
+Best focus time: ${['morning', 'balanced', 'evening'].includes(body.energy) ? body.energy : 'balanced'}.
+Protected time: ${String(body.protectedTime || 'None supplied').slice(0, 300)}.`;
+  const raw = await askClaude(env, system, prompt);
+  const goals = [];
+  const goalIds = new Map();
+  const templates = [];
+  for (const entry of Array.isArray(raw) ? raw.slice(0, 30) : []) {
+    if (!entry || typeof entry.title !== 'string') continue;
+    const schedule = ['fixed', 'flexible', 'pool'].includes(entry.schedule) ? entry.schedule : 'flexible';
+    const day = Number.isInteger(+entry.day) && +entry.day >= 0 && +entry.day <= 6 ? +entry.day : 0;
+    const goalName = typeof entry.goal === 'string' ? entry.goal.trim().slice(0, 100) : '';
+    let goalId;
+    if (goalName) {
+      goalId = goalIds.get(goalName);
+      if (!goalId) {
+        goalId = randomId(8); goalIds.set(goalName, goalId);
+        goals.push({ id: goalId, title: goalName, weeklyTarget: Math.min(7, Math.max(1, Math.round(+entry.weekly_target || 1))) });
+      }
+    }
+    templates.push({
+      id: randomId(8), title: entry.title.trim().slice(0, 120), ...(goalId ? { goalId } : {}), schedule,
+      days: schedule === 'pool' ? [] : [day], ...(schedule === 'fixed' && validTime(entry.start) ? { start: entry.start } : {}),
+      duration: Math.min(180, Math.max(15, Math.round(+entry.duration || 45))), order: templates.length, active: true, effectiveFrom: weekStart,
+    });
+  }
+  if (!templates.length) throw new HttpError(502, 'Claude did not return a usable week. Try again.');
+  return { goals, templates, notes: ['Fixed commitments keep the times you supplied.', 'Flexible work is distributed inside your working window.', 'Anything that did not fit honestly stays in the weekly pool.'] };
+}
+
 /* ───────────────────────── Claude connector: OAuth ───────────────────────── */
 
 const openCors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type, authorization, mcp-protocol-version, mcp-session-id', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
@@ -708,8 +757,9 @@ async function token(request, env) {
 
 /* ───────────────────────── Claude connector: MCP ───────────────────────── */
 
-const INSTRUCTIONS = `Plan A holds the user's plans: weekends away, trips, birthdays, wedding days and other events.
+const INSTRUCTIONS = `Plan A holds the user's plans: routines, weekends away, trips, birthdays, wedding days and other events.
 A plan has days. Each day has items in time order. An item can have a category and either a start time (24-hour "HH:MM", with an optional end) or a part of the day (morning, afternoon or evening). Timed items may span dates and use IANA time zones, especially flights.
+A routine has reusable templates and dated occurrences. Completion or a one-time move changes the dated occurrence, not the template. Show a draft and get agreement before creating a routine.
 A plan also has a checklist of tasks, fixed costs such as flights and hotels, and an optional budget.
 Call get_profile before suggesting anything, and follow the user's interests, pace, spending style and things to avoid.
 When you propose places, check them with your own search or maps tools first. Never invent a place, an address, opening hours or a price; leave a field out when you are not sure.
@@ -762,6 +812,23 @@ const TOOLS = [
       },
     },
     annotations: { title: 'Create a plan', readOnlyHint: false, destructiveHint: false },
+  },
+  {
+    name: 'create_routine',
+    description: 'Creates a repeating weekly routine and its first dated week. Show the user the proposed week and get agreement before calling this.',
+    inputSchema: {
+      type: 'object', required: ['title', 'week_start', 'goals', 'items'],
+      properties: {
+        title: { type: 'string' }, week_start: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'A Monday in YYYY-MM-DD form' },
+        goals: { type: 'array', maxItems: 20, items: { type: 'object', required: ['title'], properties: { title: { type: 'string' }, weekly_target: { type: 'integer', minimum: 1, maximum: 7 } } } },
+        items: { type: 'array', minItems: 1, maxItems: 40, items: { type: 'object', required: ['title', 'schedule'], properties: {
+          title: { type: 'string' }, goal: { type: 'string', description: 'Exact title of a goal in goals' }, schedule: { type: 'string', enum: ['fixed', 'flexible', 'pool'] },
+          days: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 6 }, description: 'Monday is 0. Pool items leave this empty.' },
+          start: { type: 'string', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$' }, duration: { type: 'integer', minimum: 15, maximum: 180 },
+        } } },
+      },
+    },
+    annotations: { title: 'Create a routine', readOnlyHint: false, destructiveHint: false },
   },
   {
     name: 'add_items',
@@ -891,6 +958,7 @@ const describe = plan => ({
   days: plan.days.map(d => ({ date: d.date, items: [...d.items].sort((a, b) => sortKey(a) - sortKey(b)).map(i => ({ id: i.id, title: i.title, category: i.category === 'booking' ? 'activity' : i.category === 'other' || !i.category ? 'none' : i.category, ...(i.accent ? { accent: i.accent } : {}), ...(i.start ? { start: i.start, start_date: i.startDate || d.date } : { part: i.part }), ...(i.end ? { end: i.end, end_date: i.endDate || i.startDate || d.date } : {}), ...(i.startZone ? { start_zone: i.startZone } : {}), ...(i.endZone ? { end_zone: i.endZone } : {}), ...(i.place ? { place: i.place } : {}), ...(i.address ? { address: i.address } : {}), ...(i.cost ? { cost: i.cost } : {}), ...(i.note ? { note: i.note } : {}), ...(i.activity?.reference ? { reference: i.activity.reference } : {}), ...(i.stay?.confirmation ? { confirmation: i.stay.confirmation } : {}), ...(i.stay?.room ? { room: i.stay.room } : {}), ...(i.food?.partySize ? { party_size: i.food.partySize } : {}), ...(i.food?.reservation ? { reservation: i.food.reservation } : {}), ...(i.transport?.from ? { transport_from: i.transport.from } : {}), ...(i.transport?.to ? { transport_to: i.transport.to } : {}), ...(i.transport?.operator ? { operator: i.transport.operator } : {}), ...(i.transport?.service ? { service: i.transport.service } : {}), ...(i.transport?.seat ? { seat: i.transport.seat } : {}), status: i.status })) })),
   tasks: plan.tasks.map(t => ({ text: t.text, done: t.done })),
   fixed_costs: plan.costs.map(c => ({ label: c.label, amount: c.amount })),
+  ...(plan.routine ? { routine: { state: plan.routine.state, goals: plan.routine.goals, templates: plan.routine.templates } } : {}),
 });
 
 async function runTool(name, a, env, user) {
@@ -918,6 +986,34 @@ async function runTool(name, a, env, user) {
     await putDoc(env, { plan, owner: user.email, editors: [], view: null });
     user.plans = [...(user.plans || []), plan.id];
     await putUser(env, user);
+    return { created: describe(plan) };
+  }
+
+  if (name === 'create_routine') {
+    if (!validDate(a.week_start)) throw new Error('Use a valid Monday for week_start.');
+    const start = new Date(`${a.week_start}T12:00:00Z`);
+    if (start.getUTCDay() !== 1) throw new Error('week_start must be a Monday.');
+    const goals = (Array.isArray(a.goals) ? a.goals : []).slice(0, 20).map(g => ({ id: randomId(8), title: String(g.title || '').trim().slice(0, 100), weeklyTarget: Math.min(7, Math.max(1, Math.round(+g.weekly_target || 1))) })).filter(g => g.title);
+    const goalByTitle = new Map(goals.map(g => [g.title.toLowerCase(), g.id]));
+    const templates = (Array.isArray(a.items) ? a.items : []).slice(0, 40).map((entry, order) => {
+      const schedule = ['fixed', 'flexible', 'pool'].includes(entry.schedule) ? entry.schedule : 'flexible';
+      const days = schedule === 'pool' ? [] : [...new Set((Array.isArray(entry.days) ? entry.days : []).map(Number).filter(day => Number.isInteger(day) && day >= 0 && day <= 6))];
+      return { id: randomId(8), title: String(entry.title || '').trim().slice(0, 120), ...(goalByTitle.get(String(entry.goal || '').toLowerCase()) ? { goalId: goalByTitle.get(String(entry.goal || '').toLowerCase()) } : {}), schedule, days, ...(schedule === 'fixed' && validTime(entry.start) ? { start: entry.start } : {}), duration: Math.min(180, Math.max(15, Math.round(+entry.duration || 45))), order, active: true, effectiveFrom: a.week_start };
+    }).filter(template => template.title && (template.schedule === 'pool' || template.days.length));
+    if (!templates.length) throw new Error('Add at least one routine item with a day, or put it in the weekly pool.');
+    const days = Array.from({ length: 7 }, (_, offset) => ({ date: new Date(start.getTime() + offset * DAY * 1000).toISOString().slice(0, 10), items: [] }));
+    for (const template of templates) {
+      const assigned = template.schedule === 'pool' ? [0] : template.days;
+      for (const day of assigned) {
+        const date = days[day].date;
+        days[day].items.push({ id: `${template.id}-${template.schedule === 'pool' ? a.week_start : date}`, templateId: template.id, ...(template.goalId ? { goalId: template.goalId } : {}), title: template.title, category: 'none', routineSchedule: template.schedule, duration: template.duration, order: template.order, startDate: date, ...(template.schedule === 'fixed' && template.start ? { start: template.start } : template.schedule === 'flexible' ? { part: 'morning' } : {}), status: 'todo' });
+      }
+    }
+    const at = stamp();
+    const plan = { id: randomId(9), title: String(a.title || '').trim().slice(0, 80) || 'My week', kind: 'routine', destination: '', detail: 'half', people: 1, days, tasks: [], costs: [], routine: { state: 'active', goals, templates, brief: { goals: goals.map(g => g.title).join('\n'), commitments: '', workingStart: '08:00', workingEnd: '18:00', energy: 'balanced' } }, createdAt: at, updatedAt: at };
+    if ((user.plans || []).length >= 200) throw new Error('This account has reached 200 plans.');
+    await putDoc(env, { plan, owner: user.email, editors: [], view: null });
+    user.plans = [...(user.plans || []), plan.id]; await putUser(env, user);
     return { created: describe(plan) };
   }
 

@@ -1,4 +1,4 @@
-export type Kind = 'weekend' | 'trip' | 'birthday' | 'wedding' | 'event';
+export type Kind = 'weekend' | 'trip' | 'birthday' | 'wedding' | 'event' | 'routine';
 /** How tightly a day is planned: by the half hour, only the fixed points, or morning, afternoon and evening. */
 export type Detail = 'half' | 'fixed' | 'loose';
 export type Part = 'morning' | 'afternoon' | 'evening';
@@ -7,6 +7,8 @@ export type Theme = 'system' | 'light' | 'dark';
 export type Travel = 'drive' | 'walk' | 'transit';
 export type ItemCategory = 'none' | 'activity' | 'flight' | 'stay' | 'food' | 'transport';
 export type ItemAccent = 'brass' | 'moss' | 'clay' | 'oxblood' | 'slate' | 'aubergine';
+export type RoutineSchedule = 'fixed' | 'flexible' | 'pool';
+export type RoutineScope = 'one' | 'future' | 'all';
 
 /** Who can open a plan that is kept in an account. */
 export interface Access { role: 'owner' | 'editor'; owner: string; editors: string[]; view: string | null }
@@ -57,12 +59,54 @@ export interface Item {
   stay?: { confirmation?: string; room?: string };
   food?: { partySize?: number; reservation?: string };
   transport?: { from?: string; to?: string; operator?: string; service?: string; seat?: string };
+  /** A dated routine occurrence. The template remains separate so this instance can move or be skipped safely. */
+  templateId?: string;
+  goalId?: string;
+  routineSchedule?: RoutineSchedule;
+  duration?: number;
+  order?: number;
 }
 
 export interface Day { date: string; items: Item[] }
 export interface Task { id: string; text: string; done: boolean }
 /** A cost that is not tied to a moment in the day, such as flights or a hotel. */
 export interface Cost { id: string; label: string; amount: number }
+
+export interface RoutineGoal {
+  id: string;
+  title: string;
+  /** Optional number of completed occurrences the person is aiming for each week. */
+  weeklyTarget?: number;
+}
+
+export interface RoutineTemplate {
+  id: string;
+  title: string;
+  goalId?: string;
+  schedule: RoutineSchedule;
+  /** Monday is 0 and Sunday is 6. Pool items intentionally have no assigned days. */
+  days: number[];
+  start?: string;
+  duration: number;
+  order: number;
+  active: boolean;
+  effectiveFrom: string;
+}
+
+export interface RoutineModel {
+  state: 'draft' | 'active';
+  goals: RoutineGoal[];
+  templates: RoutineTemplate[];
+  /** The original brief is kept so the draft can be rebuilt without asking the person to retype it. */
+  brief: {
+    goals: string;
+    commitments: string;
+    workingStart: string;
+    workingEnd: string;
+    energy: 'morning' | 'balanced' | 'evening';
+    protectedTime?: string;
+  };
+}
 
 export interface Plan {
   id: string;
@@ -82,6 +126,8 @@ export interface Plan {
   travel?: Travel;
   /** Where the group is staying. It may intentionally be undecided. */
   stay?: { name?: string; address?: string; lat?: number; lng?: number; tbd?: boolean };
+  /** Present only for the distinct routine experience. `days` holds dated occurrences, never recurrence rules. */
+  routine?: RoutineModel;
   createdAt: string;
   updatedAt: string;
 }
@@ -104,6 +150,7 @@ export const KINDS: { id: Kind; label: string; hint: string }[] = [
   { id: 'birthday', label: 'Birthday', hint: 'A day or a trip built around someone' },
   { id: 'wedding', label: 'Wedding', hint: 'The day itself, hour by hour' },
   { id: 'event', label: 'Something else', hint: 'Any day worth planning properly' },
+  { id: 'routine', label: 'Routine', hint: 'A structured week that can repeat' },
 ];
 
 export const DETAILS: { id: Detail; label: string; hint: string }[] = [

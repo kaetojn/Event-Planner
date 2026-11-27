@@ -11,6 +11,7 @@ import { Checklist } from './Checklist';
 import { Itinerary } from './Itinerary';
 import { MapMode } from './MapMode';
 import { PlanSettingsSheet } from './PlanSettingsSheet';
+import { RoutineView } from './RoutineView';
 import { ShareSheet } from './ShareSheet';
 import { ItemSheet, Timeline } from './Timeline';
 
@@ -35,6 +36,8 @@ export function PlanView({ id }: { id: string }) {
       </main>
     );
   }
+
+  if (plan.kind === 'routine' && plan.routine) return <RoutineView plan={plan} />;
 
   const now = today();
   const day = plan.days.find(d => d.date === date) ?? plan.days.find(d => d.date === now) ?? plan.days[0];

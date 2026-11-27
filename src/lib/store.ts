@@ -3,7 +3,8 @@ import { atomWithStorage } from 'jotai/utils';
 import { useEffect, useState } from 'react';
 import { api, ApiError } from './api';
 import { daysBetween } from './time';
-import { normalizeItemCategory, type Access, type Features, type Item, type Plan, type Profile, type Session, type Theme } from './types';
+import { ensureRoutineWeek, weekStartFor } from './routines';
+import { normalizeItemCategory, type Access, type Features, type Item, type Plan, type Profile, type RoutineSchedule, type RoutineScope, type RoutineTemplate, type Session, type Theme } from './types';
 
 // Everything is kept on the device first, so the app opens instantly and works offline.
 // With an account, plans are also saved to the server and shared between devices and people.
@@ -77,6 +78,72 @@ export const patchItem = (planId: string, date: string, itemId: string, patch: P
 
 export const removeItem = (planId: string, date: string, itemId: string) =>
   updatePlan(planId, p => inDay(p, date, items => items.filter(i => i.id !== itemId)));
+
+export function prepareRoutineWeek(planId: string, start: string) {
+  updatePlan(planId, plan => ensureRoutineWeek(plan, start));
+}
+
+export function moveRoutineItem(planId: string, itemId: string, targetDate: string, beforeId?: string, schedule?: 'day' | 'pool' | RoutineSchedule) {
+  updatePlan(planId, plan => {
+    let moving: Item | undefined;
+    const days = plan.days.map(day => ({ ...day, items: day.items.filter(item => {
+      if (item.id !== itemId) return true;
+      moving = item;
+      return false;
+    }) }));
+    if (!moving) return plan;
+    const target = days.find(day => day.date === targetDate);
+    if (!target) days.push({ date: targetDate, items: [] });
+    const destination = target ?? days.find(day => day.date === targetDate)!;
+    const routineSchedule = schedule === 'pool' ? 'pool' : schedule === 'day' && moving.routineSchedule === 'pool' ? 'flexible' : schedule === 'fixed' || schedule === 'flexible' ? schedule : moving.routineSchedule;
+    const item = { ...moving, startDate: targetDate, routineSchedule };
+    const index = beforeId ? destination.items.findIndex(candidate => candidate.id === beforeId) : -1;
+    if (index >= 0) destination.items.splice(index, 0, item); else destination.items.push(item);
+    destination.items = destination.items.map((candidate, order) => ({ ...candidate, order }));
+    return { ...plan, days: days.sort((a, b) => a.date.localeCompare(b.date)) };
+  });
+}
+
+export function saveRoutineOccurrence(planId: string, date: string, item: Item, template: RoutineTemplate | undefined, scope: RoutineScope) {
+  updatePlan(planId, plan => {
+    if (!plan.routine || !template || scope === 'one') {
+      const cleared = plan.days.map(day => ({ ...day, items: day.items.filter(candidate => candidate.id !== item.id) }));
+      const target = cleared.find(day => day.date === date);
+      if (target) target.items.push({ ...item, startDate: date });
+      return { ...plan, days: cleared };
+    }
+    const updatedTemplate = { ...template, effectiveFrom: scope === 'future' ? date : template.effectiveFrom };
+    let days = plan.days.map(day => ({
+      ...day,
+      items: day.items.filter(candidate => candidate.templateId !== template.id || (scope === 'future' && day.date < date)),
+    }));
+    const routine = { ...plan.routine, templates: plan.routine.templates.map(candidate => candidate.id === template.id ? updatedTemplate : candidate) };
+    let next: Plan = { ...plan, routine, days };
+    const starts = [...new Set(days.map(day => weekStartFor(day.date)).concat(weekStartFor(date)))];
+    starts.forEach(start => { next = ensureRoutineWeek(next, start); });
+    return next;
+  });
+}
+
+export function addRoutineTemplate(planId: string, template: RoutineTemplate, weekStart: string) {
+  updatePlan(planId, plan => {
+    if (!plan.routine) return plan;
+    const next = { ...plan, routine: { ...plan.routine, templates: [...plan.routine.templates, template] } };
+    return ensureRoutineWeek(next, weekStart);
+  });
+}
+
+export function removeRoutineOccurrence(planId: string, date: string, item: Item, scope: RoutineScope) {
+  updatePlan(planId, plan => {
+    const days = plan.days.map(day => ({ ...day, items: day.items.filter(candidate => {
+      if (scope === 'one') return candidate.id !== item.id;
+      if (candidate.templateId !== item.templateId) return true;
+      return scope === 'future' && day.date < date;
+    }) }));
+    if (!plan.routine || scope === 'one' || !item.templateId) return { ...plan, days };
+    return { ...plan, days, routine: { ...plan.routine, templates: plan.routine.templates.map(template => template.id === item.templateId ? { ...template, active: false } : template) } };
+  });
+}
 
 /** Changes a plan's range without losing items. Items outside the new range move to the nearest edge day. */
 export function resizePlan(id: string, start: string, end: string) {
@@ -222,11 +289,11 @@ export function startSync() {
 /* ───────────── Screens ───────────── */
 
 /** The app's screens live in the address after the #, so the back button works and a plan can be bookmarked. */
-export type Route = { screen: 'home' } | { screen: 'new' } | { screen: 'profile' } | { screen: 'plan'; id: string } | { screen: 'view'; token: string };
+export type Route = { screen: 'home' } | { screen: 'new'; kind?: 'plan' | 'routine' } | { screen: 'profile' } | { screen: 'plan'; id: string } | { screen: 'view'; token: string };
 
 function readRoute(): Route {
   const [, a, b] = location.hash.split('/');
-  if (a === 'new') return { screen: 'new' };
+  if (a === 'new') return { screen: 'new', kind: b === 'routine' || b === 'plan' ? b : undefined };
   if (a === 'profile') return { screen: 'profile' };
   if (a === 'plan' && b) return { screen: 'plan', id: b };
   if (a === 'view' && b) return { screen: 'view', token: b };

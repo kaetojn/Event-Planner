@@ -1,10 +1,12 @@
 import clsx from 'clsx';
 import { useAtomValue } from 'jotai';
-import { Arrow, Person } from '@/components/icons';
+import { useEffect } from 'react';
+import { Arrow, Person, Repeat } from '@/components/icons';
 import { Button, Eyebrow, IconButton, Page, ScreenHeading, useSwipe } from '@/components/ui';
-import { addPlan, go, plansAtom, profileAtom, removePlan, sessionAtom, syncAtom } from '@/lib/store';
+import { addPlan, go, plansAtom, prepareRoutineWeek, profileAtom, removePlan, sessionAtom, syncAtom } from '@/lib/store';
 import { samplePlan } from '@/lib/templates';
 import { clock, dateRange, money, ordered, today } from '@/lib/time';
+import { itemsForWeek, routineProgress, weekStartFor } from '@/lib/routines';
 import { KINDS, type Plan } from '@/lib/types';
 
 const first = (p: Plan) => p.days[0]?.date ?? '';
@@ -42,15 +44,38 @@ function PlanCard({ plan, lead }: { plan: Plan; lead: boolean }) {
   </div>;
 }
 
+function RoutineCard({ plan }: { plan: Plan }) {
+  const start = weekStartFor(today());
+  const progress = routineProgress(plan, start);
+  const now = new Date().toTimeString().slice(0, 5);
+  const todayItems = itemsForWeek(plan, start).filter(entry => entry.day === today() && entry.item.status === 'todo');
+  const next = todayItems.find(({ item }) => !item.start || item.start >= now)?.item ?? todayItems[0]?.item;
+  const swipe = useSwipe(() => {}, () => { if (confirm(`Delete “${plan.title}”? This cannot be undone.`)) removePlan(plan.id); });
+  return <div className="relative overflow-hidden rounded-[4px] bg-bad">
+    <div aria-hidden="true" className="absolute inset-y-0 right-0 flex w-24 items-center justify-center text-sm font-semibold text-white">Delete</div>
+    <button {...swipe} type="button" onClick={() => go(`/plan/${plan.id}`)} className="group relative grid w-full grid-cols-[8px_1fr] border border-ink bg-surface text-left transition hover:-translate-y-0.5 active:translate-y-0">
+      <span className="bg-accent" aria-hidden="true" />
+      <span className="flex flex-col gap-4 p-[18px]">
+        <span className="flex items-center justify-between gap-3 text-[10px] font-bold uppercase tracking-[.18em] text-muted"><span className="flex items-center gap-1.5"><Repeat width={14} height={14} />This week</span><span className="num">{progress.done}/{progress.total} done</span></span>
+        <span className="font-serif text-[30px] leading-none font-bold tracking-[-0.025em]">{plan.title}</span>
+        <span className="flex justify-between gap-3 border-t border-line pt-3 text-[13px] text-muted"><span className="truncate"><strong className="text-ink">{next ? 'Next' : progress.left ? 'Still open' : 'Week complete'}</strong>{next ? ` · ${next.title}${next.start ? ` at ${clock(next.start)}` : ''}` : progress.left ? ` · ${progress.left} left` : ''}</span><span className="num shrink-0">{progress.total ? Math.round((progress.done / progress.total) * 100) : 0}%</span></span>
+      </span>
+    </button>
+  </div>;
+}
+
 export function Home() {
   const plans = useAtomValue(plansAtom);
   const profile = useAtomValue(profileAtom);
   const session = useAtomValue(sessionAtom);
   const sync = useAtomValue(syncAtom);
   const now = today();
+  const routines = plans.filter(plan => plan.kind === 'routine' && plan.routine);
+  const eventPlans = plans.filter(plan => plan.kind !== 'routine');
+  useEffect(() => { routines.forEach(plan => prepareRoutineWeek(plan.id, weekStartFor(now))); }, [routines.map(plan => plan.id).join(','), now]);
   // Plans that are under way or coming up lead, soonest first. Past plans follow, most recent first.
-  const live = plans.filter(p => last(p) >= now).sort((a, b) => first(a).localeCompare(first(b)));
-  const past = plans.filter(p => last(p) < now).sort((a, b) => first(b).localeCompare(first(a)));
+  const live = eventPlans.filter(p => last(p) >= now).sort((a, b) => first(a).localeCompare(first(b)));
+  const past = eventPlans.filter(p => last(p) < now).sort((a, b) => first(b).localeCompare(first(a)));
   const list = [...live, ...past];
 
   return (
@@ -61,22 +86,24 @@ export function Home() {
       </header>
 
       <section className="flex flex-col gap-5 border-b border-line pb-9">
-        <ScreenHeading title={<>What are we <em>planning</em> next{profile.name ? `, ${profile.name}` : ''}?</>} detail={list.length > 0 ? 'Your next plan is ready when you are. Keep the details here, and the day moving once it starts.' : undefined} />
-        <Button variant="primary" size="lg" className="self-start sm:min-w-52" onClick={() => go('/new')}>Begin a plan <Arrow width={17} height={17} /></Button>
+        <ScreenHeading title={<>What needs a <em>plan</em>{profile.name ? `, ${profile.name}` : ''}?</>} detail={plans.length > 0 ? 'Open this week, continue an upcoming plan, or start something new.' : undefined} />
+        <Button variant="primary" size="lg" className="self-start sm:min-w-52" onClick={() => go('/new')}>New <Arrow width={17} height={17} /></Button>
       </section>
+
+      {routines.length > 0 && <section className="flex flex-col gap-3"><Eyebrow>This week</Eyebrow>{routines.map(routine => <RoutineCard key={routine.id} plan={routine} />)}</section>}
 
       {list.length > 0 ? (
         <section className="flex flex-col gap-3">
           <Eyebrow>Your plans</Eyebrow>
           {list.map((p, n) => <PlanCard key={p.id} plan={p} lead={n === 0 && live.length > 0} />)}
         </section>
-      ) : (
+      ) : routines.length === 0 ? (
         <section className="flex flex-col gap-3 border-t border-line pt-6">
           <Eyebrow>Nothing planned yet</Eyebrow>
           <p className="text-[15px] leading-relaxed text-muted">A plan holds a timeline for each day, a checklist and a budget. Answer five short questions to start one, or open a sample to look around first.</p>
           <Button className="self-start" onClick={() => { const p = samplePlan(); addPlan(p); go(`/plan/${p.id}`); }}>Open a sample weekend</Button>
         </section>
-      )}
+      ) : null}
 
       <p className="mt-auto border-t border-line pt-5 text-[13px] leading-relaxed text-muted" role="status">
         {session

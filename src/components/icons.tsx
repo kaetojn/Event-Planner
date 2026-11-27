@@ -22,6 +22,8 @@ export const Ticket = (p: P) => <Svg {...p}><path d="M4 7h16v4a2 2 0 000 4v4H4v-
 export const Pin = (p: P) => <Svg {...p}><path d="M12 21s6-5 6-11a6 6 0 10-12 0c0 6 6 11 6 11z" /><circle cx="12" cy="10" r="2" /></Svg>;
 export const More = (p: P) => <Svg {...p}><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none" /><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none" /></Svg>;
 export const Minus = (p: P) => <Svg {...p}><path d="M5 12h14" /></Svg>;
+export const Repeat = (p: P) => <Svg {...p}><path d="M17 2l3 3-3 3M3 11V9a4 4 0 014-4h13M7 22l-3-3 3-3m14-3v2a4 4 0 01-4 4H4" /></Svg>;
+export const Grip = (p: P) => <Svg {...p}><circle cx="9" cy="7" r="1" fill="currentColor" stroke="none" /><circle cx="15" cy="7" r="1" fill="currentColor" stroke="none" /><circle cx="9" cy="12" r="1" fill="currentColor" stroke="none" /><circle cx="15" cy="12" r="1" fill="currentColor" stroke="none" /><circle cx="9" cy="17" r="1" fill="currentColor" stroke="none" /><circle cx="15" cy="17" r="1" fill="currentColor" stroke="none" /></Svg>;
 
 export function CategoryIcon({ category = 'none', ...p }: P & { category?: ItemCategory }) {
   if (category === 'none') return <Minus {...p} />;

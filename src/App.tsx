@@ -2,6 +2,8 @@ import { useAtomValue } from 'jotai';
 import { useEffect } from 'react';
 import { Home } from './features/Home';
 import { NewPlan } from './features/NewPlan';
+import { NewRoutine } from './features/NewRoutine';
+import { NewStart } from './features/NewStart';
 import { PlanView } from './features/PlanView';
 import { Profile } from './features/Profile';
 import { SharedView } from './features/SharedView';
@@ -27,7 +29,7 @@ export default function App() {
   }, [theme]);
 
   if (route.screen === 'view') return <SharedView key={route.token} token={route.token} />;
-  if (route.screen === 'new') return <NewPlan />;
+  if (route.screen === 'new') return route.kind === 'plan' ? <NewPlan /> : route.kind === 'routine' ? <NewRoutine /> : <NewStart />;
   if (route.screen === 'profile') return <Profile />;
   if (route.screen === 'plan') return <PlanView key={route.id} id={route.id} />;
   return <Home />;

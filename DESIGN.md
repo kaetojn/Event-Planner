@@ -269,6 +269,16 @@ Components feel precise, restrained, and thumb-ready. Interactive controls keep 
 - **Timeline gesture:** Swiping right completes and left skips; movement is clamped, springs back, and may provide a short vibration. Tapping the row edits without competing with the check target.
 - **Status treatment:** Done titles become muted and struck through; skipped titles mute without a strike. State is never conveyed by colour alone.
 
+### Routine workspace
+
+- **Week frame:** A ruled seven-cell date strip sits below the weekly progress summary. The selected day uses the same scarce brass selection language as the itinerary date index.
+- **Day rows:** Routine work stays compact and unboxed. A 64–76px notation rail holds time and duration; the title, scheduling mode, drag handle, and square check align to the continuous grid.
+- **Scheduling modes:** Fixed items show a local time, Flexible items show “Flex,” and unscheduled items collect under “Any day this week.” These labels remain textual so colour is never the only distinction.
+- **Week overview:** All seven days remain in the same narrow reading column. It is a drafting table, not a desktop calendar grid or multi-panel dashboard.
+- **Movement:** A 320ms hold starts drag-to-day movement; the editor's Day selector is the accessible equivalent. Every successful move exposes a short-lived Undo action.
+- **Progress:** Weekly completion and goal targets use compact fractions and plain language. Never add streak flames, celebratory confetti, or shame-based overdue styling.
+- **Generation:** AI produces a reviewable sample week from goals and constraints. Generated items use the ordinary routine row; they do not receive artifact-card styling.
+
 ## Do's and Don'ts
 
 ### Do:
@@ -279,6 +289,7 @@ Components feel precise, restrained, and thumb-ready. Interactive controls keep 
 - **Do** maintain role-for-role parity across light and dark themes.
 - **Do** preserve category-specific operational context without losing the larger day.
 - **Do** retain 44px minimum targets, visible keyboard focus, semantic pressed/current states, modal focus handling, and reduced-motion support.
+- **Do** keep routine templates separate from dated occurrences so moving or completing one week never silently rewrites the next.
 
 ### Don't:
 
@@ -288,3 +299,4 @@ Components feel precise, restrained, and thumb-ready. Interactive controls keep 
 - **Don't** invent live flight facts such as gates, terminals, delays, or status.
 - **Don't** add shadows to resting content or introduce decorative gradients, photography, or illustration.
 - **Don't** let a desktop viewport turn the plan into a multi-panel dashboard; one mode remains the one job on screen.
+- **Don't** force routine work into travel artifacts or imply that every week needs a location.

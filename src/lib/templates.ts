@@ -8,6 +8,7 @@ const STARTERS: Record<Kind, string[]> = {
   birthday: ['Settle the guest list', 'Book the venue or table', 'Send invitations', 'Order the cake', 'Buy the gift', 'Plan what to wear'],
   wedding: ['Confirm arrival times with every vendor', 'Share the day’s timeline with the wedding party', 'Pack the rings, vows and licence', 'Prepare final payments and tips', 'Choose someone to keep the day on time', 'Confirm transport between venues', 'Pack an emergency kit', 'Confirm the photo list with the photographer'],
   event: ['Confirm the venue', 'Confirm who is coming', 'Plan how to get there', 'Plan what to wear'],
+  routine: [],
 };
 
 export const starterTasks = (kind: Kind): Task[] => STARTERS[kind].map(text => ({ id: uid(), text, done: false }));

@@ -53,6 +53,10 @@ Job: update · Stack: React 19.2.8 + Vite 7.3.8 + TypeScript 5.9 + Tailwind CSS 
 | 24 | Replace the legacy category model with None, Activity, Flight, Stay, Food, and Transport; migrate Booking to Activity and Other/missing to None | build → proof-of-work | 23 | done |
 | 25 | Build the shared Architectural Artifact Family, curated accent palette, category-specific fields, and next-up emphasis | impeccable overdrive → shape → build | 24 | done |
 | 26 | Verify the artifact family on phone and desktop in light/dark themes, run detector, update the design contract, and ship | impeccable audit → polish → proof-of-work | 25 | done |
+| 27 | Add a routine domain model with reusable templates, independent dated occurrences, weekly goals, and safe move/edit scopes | domain model → build → proof-of-work | 26 | done |
+| 28 | Build the reviewed sample-week flow from goals, commitments, working hours, energy, and protected time with a deterministic offline fallback | impeccable shape → build → proof-of-work | 27 | done |
+| 29 | Build the phone-first routine workspace with day/week views, Fixed/Flexible/Any-day scheduling, completion, skip, drag-to-day, explicit move, and undo | impeccable build → adapt → delight | 27, 28 | done |
+| 30 | Verify routine creation and manipulation on phone and desktop, update the product/design contracts, then ship | impeccable audit → finish review → document | 27, 28, 29 | done |
 
 ## Direction contract
 
@@ -67,6 +71,14 @@ Job: update · Stack: React 19.2.8 + Vite 7.3.8 + TypeScript 5.9 + Tailwind CSS 
 **FORM:** The Architect’s Schedule is the chosen assigned direction, first in the ordered set, from seed `f3d4a487`. Departure Ledger donates only the flight-entry topology. Approved comp: `.impeccable/mocks/hybrid-ledger-grid.png`.
 
 **FINISH:** unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
+
+### Routine extension
+
+**THESIS:** A reusable weekly drafting table inside The Architect's Schedule: calm enough for ordinary life, exact enough to trust.
+
+**FIRST VIEWPORT:** Weekly progress and navigation lead into a seven-day index and one expanded day. Compact ruled rows preserve the architectural rhythm; the week pool and goal totals follow without becoming competing dashboards.
+
+**SIGNATURE:** Fixed, Flexible, and Any-day work can be moved by hold-and-drag or the explicit editor control, with immediate undo. Recurrence lives in templates while completion lives in dated occurrences.
 
 ## Deferred
 - Worker modularization and CI hardening — worthwhile code-health work, but not needed to safely deliver this design refinement.

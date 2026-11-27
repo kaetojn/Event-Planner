@@ -18,7 +18,7 @@ Anyone can create an account. The first user is the owner.
 
 Today this person plans in a notes app: a heading per day, a line per time, a cost breakdown at the bottom, ticked off or struck through as the day goes. The notes work, but everything around them is manual: working out gaps and travel time, finding things to do nearby, adding up costs, and keeping a shared copy current.
 
-Plan A keeps the note's simplicity and does that work for them. Success is a plan that takes minutes to draft, that the planner trusts on the day, and that a partner can open from a link.
+Plan A keeps the note's simplicity and does that work for them. It also turns recurring goals and commitments into a usable week without becoming a full calendar. Success is a plan that takes minutes to draft, that the planner trusts on the day, and that a partner can open from a link.
 
 The jobs, in priority order:
 
@@ -27,14 +27,24 @@ The jobs, in priority order:
 3. **Keep the day on track.** Check things off, skip things, and see what is next.
 4. **Know the cost.** A running total against a budget.
 5. **Share it.** A link to view, an invitation to edit, a PDF or image to keep.
+6. **Build a repeatable week.** Turn goals and fixed commitments into a realistic routine, then move and complete each occurrence without damaging the template.
 
 ## What a plan is
 
-- **Kinds:** weekend away, trip, birthday, wedding, or any other event.
+- **Kinds:** weekend away, trip, birthday, wedding, routine, or any other event.
 - **Three levels of detail,** chosen per plan and mixable per item: by the half hour, only the fixed points, or morning, afternoon and evening.
 - **Items** have a time or a part of the day, and optionally an end, a place, a cost and a note. An item is to do, done or skipped.
 - **Four modes,** one on screen at a time: Timeline, Checklist, Budget, Map. Timeline is the default. Map is secondary and is never the first thing shown.
 - **Still to come inside a plan:** bookings (flights and stays), a list of options per place to pull from, and travel time between stops.
+
+## What a routine is
+
+- A **routine template** describes reusable weekly work. The dated items it generates are independent occurrences, so completing, skipping, or moving one does not rewrite the template.
+- Items can be **Fixed** at a time, **Flexible** on a chosen day, or held in **Any day this week** until they fit.
+- Goals may carry weekly targets. Progress is expressed as work completed this week, without streaks or punitive gamification.
+- The week builder combines goals, commitments, working hours, energy preferences, and protected time into a draft. The planner reviews that draft before activating it.
+- Day view is the phone default; week overview is a separate planning surface. Long-press drag is enhanced by an explicit Day control in the editor, and every move can be undone.
+- Routines are private by default. Notifications, two-way calendar sync, and household collaboration are deferred.
 
 ## The profile
 
