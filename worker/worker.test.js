@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { runTool } from './worker.js';
+import worker, { calendarText, runTool } from './worker.js';
 
 class MemoryDB {
   #values = new Map();
@@ -41,13 +41,18 @@ async function storedPlan(env, id) {
   return (await env.DB.get(`plan:${id}`, 'json')).plan;
 }
 
-test('create_routine copies a template note to its occurrences', async () => {
+test('create_routine copies template notes and alerts to its occurrences', async () => {
   const { env, user } = context();
-  const id = await createRoutine(env, user, [routineItem({ days: [0], note: 'Bring the weekly notes.' })]);
+  const id = await createRoutine(env, user, [routineItem({ days: [0], note: 'Bring the weekly notes.', alert_minutes: 15 })]);
   const plan = await storedPlan(env, id);
+  const described = await runTool('get_plan', { plan_id: id }, env, user);
 
   assert.equal(plan.routine.templates[0].note, 'Bring the weekly notes.');
+  assert.equal(plan.routine.templates[0].alertMinutes, 15);
   assert.equal(plan.days[0].items[0].note, 'Bring the weekly notes.');
+  assert.equal(plan.days[0].items[0].alertMinutes, 15);
+  assert.equal(described.routine.templates[0].alert_minutes, 15);
+  assert.equal(described.days[0].items[0].alert_minutes, 15);
 });
 
 test('add_items extends a routine through the target week Sunday', async () => {
@@ -111,21 +116,84 @@ test('update_template changes notes from the selected date and future weeks inhe
   await runTool('extend_routine', { plan_id: id, through: '2026-12-08' }, env, user);
   const before = await storedPlan(env, id);
   const templateId = before.routine.templates[0].id;
+  await runTool('update_item', { plan_id: id, item_id: `${templateId}-2026-12-07`, status: 'done' }, env, user);
 
   await runTool('update_template', {
     plan_id: id,
     template_id: templateId,
     note: 'New note',
+    alert_minutes: 30,
     from: '2026-12-01',
   }, env, user);
   await runTool('extend_routine', { plan_id: id, through: '2026-12-15' }, env, user);
-  const plan = await storedPlan(env, id);
-  const noteOn = date => plan.days.find(day => day.date === date).items.find(item => item.templateId === templateId)?.note;
+  const plan = await runTool('get_plan', { plan_id: id }, env, user);
+  const itemOn = date => plan.days.find(day => day.date === date).items.find(item => item.id === `${templateId}-${date}`);
 
-  assert.equal(noteOn('2026-11-23'), 'Old note');
-  assert.equal(noteOn('2026-11-30'), 'Old note');
-  assert.equal(noteOn('2026-12-07'), 'New note');
-  assert.equal(noteOn('2026-12-14'), 'New note');
+  assert.equal(itemOn('2026-11-23').note, 'Old note');
+  assert.equal(itemOn('2026-11-30').note, 'Old note');
+  assert.equal(itemOn('2026-12-07').note, 'Old note');
+  assert.equal(itemOn('2026-12-07').status, 'done');
+  assert.equal(itemOn('2026-12-14').note, 'New note');
+  assert.equal(itemOn('2026-11-30').alert_minutes, undefined);
+  assert.equal(itemOn('2026-12-07').alert_minutes, undefined);
+  assert.equal(itemOn('2026-12-14').alert_minutes, 30);
+});
+
+test('calendar output is folded, stable, alerted, and excludes skipped or untimed items', () => {
+  const plan = {
+    id: 'calendar-plan', title: 'Calendar test',
+    days: [{ date: '2026-12-07', items: [
+      { id: 'timed-alert', title: 'Focused work', start: '09:00', duration: 45, startZone: 'America/Toronto', note: 'Bring <b>notes</b> and a long café agenda '.repeat(4), alertMinutes: 15, status: 'todo' },
+      { id: 'timed-plain', title: 'Lunch', start: '12:00', end: '13:00', status: 'todo' },
+      { id: 'timed-skipped', title: 'Skip me', start: '14:00', alertMinutes: 5, status: 'skipped' },
+      { id: 'flexible', title: 'Flexible task', part: 'morning', status: 'todo' },
+    ] }],
+  };
+  const first = calendarText(plan);
+  const second = calendarText(plan);
+  const uid = first.match(/UID:([^\r\n]+)/)[1];
+
+  assert.match(first, /^BEGIN:VCALENDAR\r\n/);
+  assert.equal((first.match(/BEGIN:VALARM/g) || []).length, 1);
+  assert.match(first, /TRIGGER:-PT15M/);
+  assert.doesNotMatch(first, /Skip me|Flexible task/);
+  assert.equal(second.includes(`UID:${uid}`), true);
+  assert.equal(first.split('\r\n').every(line => new TextEncoder().encode(line).length <= 75), true);
+});
+
+test('calendar feed rejects a wrong token and keeps event UIDs stable', async () => {
+  const { env } = context();
+  const plan = { id: 'plan-cal', title: 'Private calendar', days: [{ date: '2026-12-07', items: [{ id: 'steady-item', title: 'Standup', start: '09:00', duration: 30, alertMinutes: 0, status: 'todo' }] }], tasks: [], costs: [] };
+  await env.DB.put('plan:plan-cal', JSON.stringify({ plan, owner: 'routine@example.com', editors: [], view: null, calendarToken: 'secret-token' }));
+
+  const wrong = await worker.fetch(new Request('https://plan-a.test/calendar/plan-cal/wrong.ics'), env);
+  const first = await worker.fetch(new Request('https://plan-a.test/calendar/plan-cal/secret-token.ics'), env);
+  const second = await worker.fetch(new Request('https://plan-a.test/calendar/plan-cal/secret-token.ics'), env);
+  const firstText = await first.text();
+  const secondText = await second.text();
+
+  assert.equal(wrong.status, 404);
+  assert.equal(first.status, 200);
+  assert.match(first.headers.get('content-type'), /^text\/calendar/);
+  assert.equal(firstText.match(/UID:([^\r\n]+)/)[1], secondText.match(/UID:([^\r\n]+)/)[1]);
+});
+
+test('calendar_link creates one owner-only subscription secret and reuses it', async () => {
+  const { env, user } = context();
+  const id = await createRoutine(env, user, [routineItem({ days: [0] })]);
+  const first = await runTool('calendar_link', { plan_id: id }, env, user);
+  const second = await runTool('calendar_link', { plan_id: id }, env, user);
+
+  assert.match(first.url, /^webcal:\/\/plan-a\.kaetojn\.workers\.dev\/calendar\//);
+  assert.equal(first.url, second.url);
+  assert.equal(first.feed_url, second.feed_url);
+  const doc = await env.DB.get(`plan:${id}`, 'json');
+  doc.editors.push('other@example.com');
+  await env.DB.put(`plan:${id}`, JSON.stringify(doc));
+  await assert.rejects(
+    runTool('calendar_link', { plan_id: id }, env, { ...user, id: 'user-2', email: 'other@example.com' }),
+    /Only the plan owner can create.*calendar link/,
+  );
 });
 
 test('routine extension rejects plans longer than 371 days', async () => {
@@ -145,10 +213,13 @@ test('non-routine plans still reject items outside their date range', async () =
   }, env, user);
   const added = await runTool('add_items', {
     plan_id: created.created.id,
-    items: [{ date: '2026-11-24', title: 'Dinner', part: 'evening' }],
+    items: [{ date: '2026-11-24', title: 'Dinner', part: 'evening', note: 'Window table' }],
   }, env, user);
 
   assert.equal('extended_days' in added, false);
+  const unchanged = await runTool('get_plan', { plan_id: created.created.id }, env, user);
+  assert.equal(unchanged.kind, 'event');
+  assert.equal(unchanged.days[1].items[0].note, 'Window table');
 
   await assert.rejects(
     runTool('add_items', { plan_id: created.created.id, items: [{ date: '2026-12-11', title: 'Party', part: 'evening' }] }, env, user),

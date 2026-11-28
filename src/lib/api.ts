@@ -30,6 +30,7 @@ export const api = {
   savePlan: (token: string, plan: Plan) => post<{ stale: false } | ({ stale: true } & Shared)>('/plan/save', { plan }, token),
   deletePlan: (token: string, id: string) => post('/plan/delete', { id }, token),
   share: (token: string, id: string, on: boolean) => post<{ view: string | null }>('/plan/share', { id, on }, token),
+  calendar: (token: string, id: string, reset = false) => post<{ url: string; webcal: string }>('/plan/calendar', { id, reset }, token),
   invite: (token: string, id: string, email: string, on: boolean) => post<{ editors: string[]; hasAccount: boolean }>(on ? '/plan/invite' : '/plan/uninvite', { id, email }, token),
   view: (token: string) => post<{ plan: Plan; by: string }>('/view', { token }),
   autocomplete: (token: string, input: string, session: string, near?: { lat: number; lng: number }) => post<{ matches: PlaceMatch[] }>('/autocomplete', { input, session, near }, token),
