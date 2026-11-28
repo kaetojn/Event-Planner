@@ -9,6 +9,7 @@ export type ItemCategory = 'none' | 'activity' | 'flight' | 'stay' | 'food' | 't
 export type ItemAccent = 'brass' | 'moss' | 'clay' | 'oxblood' | 'slate' | 'aubergine';
 export type RoutineSchedule = 'fixed' | 'flexible' | 'pool';
 export type RoutineScope = 'one' | 'future' | 'all';
+export type AlertMinutes = 0 | 5 | 10 | 15 | 30 | 60;
 
 /** Who can open a plan that is kept in an account. */
 export interface Access { role: 'owner' | 'editor'; owner: string; editors: string[]; view: string | null }
@@ -41,6 +42,7 @@ export interface Item {
   lat?: number;
   lng?: number;
   note?: string;
+  alertMinutes?: AlertMinutes;
   cost?: number;
   status: Status;
   flight?: {
@@ -83,6 +85,7 @@ export interface RoutineTemplate {
   id: string;
   title: string;
   note?: string;
+  alertMinutes?: AlertMinutes;
   goalId?: string;
   schedule: RoutineSchedule;
   /** Monday is 0 and Sunday is 6. Pool items intentionally have no assigned days. */

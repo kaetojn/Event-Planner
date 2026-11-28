@@ -2,11 +2,13 @@ import clsx from 'clsx';
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { Back, Grip, Plus, Repeat } from '@/components/icons';
 import { Button, Check, Field, IconButton, Segmented, SelectField, Sheet, useSwipe } from '@/components/ui';
+import { RoutineNote } from '@/components/RoutineNote';
 import { downloadItemCalendar, googleCalendarUrl } from '@/lib/calendar';
 import { addRoutineTemplate, go, moveRoutineItem, patchItem, prepareRoutineWeek, removeRoutineOccurrence, saveItem, saveRoutineOccurrence } from '@/lib/store';
 import { clock, longDay, shortDay, span, today, uid } from '@/lib/time';
 import { itemsForWeek, routineProgress, scheduleLabel, shiftDate, weekDates, weekStartFor } from '@/lib/routines';
 import type { Item, Plan, RoutineSchedule, RoutineScope, RoutineTemplate, Status } from '@/lib/types';
+import { PlanSettingsSheet } from './PlanSettingsSheet';
 
 const DAY_NAMES = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const DAY_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -20,6 +22,7 @@ export function RoutineView({ plan }: { plan: Plan }) {
   const [editing, setEditing] = useState<{ item: Item; date: string } | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [undo, setUndo] = useState<{ itemId: string; title: string; date: string; schedule: RoutineSchedule; beforeId?: string } | null>(null);
+  const [settings, setSettings] = useState(false);
   const dates = weekDates(weekStart);
 
   useEffect(() => { prepareRoutineWeek(plan.id, weekStart); }, [plan.id, weekStart]);
@@ -50,7 +53,7 @@ export function RoutineView({ plan }: { plan: Plan }) {
       <header className="flex flex-col">
         <div className="flex min-h-14 items-center justify-between border-b border-ink pb-3">
           <IconButton label="Back to your plans" onClick={() => go('/')} className="-ml-3"><Back /></IconButton>
-          <div className="flex items-center gap-2"><Button variant="ghost" onClick={() => setView(view === 'day' ? 'week' : 'day')}>{view === 'day' ? 'Week' : 'Day'}</Button><IconButton label={`Add to ${longDay(date)}`} onClick={() => setAdding(true)} className="bg-accent text-on-accent"><Plus width={20} height={20} /></IconButton></div>
+          <div className="flex items-center gap-1"><Button variant="ghost" onClick={() => setView(view === 'day' ? 'week' : 'day')}>{view === 'day' ? 'Week' : 'Day'}</Button><Button variant="ghost" onClick={() => setSettings(true)}>Edit</Button><IconButton label={`Add to ${longDay(date)}`} onClick={() => setAdding(true)} className="bg-accent text-on-accent"><Plus width={20} height={20} /></IconButton></div>
         </div>
         <div className="grid grid-cols-[1fr_auto] items-end gap-4 border-b border-line py-5">
           <div><h1 className="font-serif text-[42px] leading-none font-bold tracking-[-0.03em]">{plan.title}</h1><p className="mt-2 text-[13px] text-muted">{progress.left} left this week · {percentage}% complete</p></div>
@@ -99,6 +102,7 @@ export function RoutineView({ plan }: { plan: Plan }) {
 
     {undo && <div className="fixed inset-x-4 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-md items-center justify-between gap-3 border border-ink bg-ink px-4 py-3 text-ground shadow-[var(--shadow)]" role="status"><span className="truncate text-sm">Moved {undo.title}</span><button type="button" className="h-11 px-2 text-sm font-bold underline underline-offset-4" onClick={() => { moveRoutineItem(plan.id, undo.itemId, undo.date, undo.beforeId, undo.schedule); setUndo(null); }}>Undo</button></div>}
     {(adding || editing) && <RoutineItemSheet plan={plan} weekStart={weekStart} date={editing?.date ?? date} item={editing?.item} onClose={() => { setAdding(false); setEditing(null); }} />}
+    {settings && <PlanSettingsSheet plan={plan} onClose={() => setSettings(false)} />}
   </>;
 }
 
@@ -129,7 +133,7 @@ function RoutineRow({ plan, item, date, compact, dragging, onDrag, onMove, onEdi
   const goal = plan.routine?.goals.find(candidate => candidate.id === item.goalId)?.title;
   return <div {...swipe} data-routine-item-id={item.id} className={clsx('grid grid-cols-[64px_1fr_auto] items-center border-t border-line transition-[opacity,background-color] sm:grid-cols-[76px_1fr_auto]', compact ? 'min-h-14' : 'min-h-[68px]', dragging && 'bg-tint opacity-60')}>
     <div className="num self-stretch border-r border-line py-3 pr-3 text-[11px] text-muted"><strong className="block text-[13px] text-ink">{item.start ? clock(item.start) : item.routineSchedule === 'pool' ? 'Open' : 'Flex'}</strong>{item.duration && <span>{span(item.duration)}</span>}</div>
-    <button type="button" onClick={onEdit} className="flex min-h-11 flex-col justify-center px-3 py-2 text-left hover:bg-wash"><span className={clsx('text-[15px] font-semibold leading-snug', item.status === 'done' && 'text-muted line-through', item.status === 'skipped' && 'text-muted')}>{item.title}</span><span className="mt-0.5 text-[10px] font-bold uppercase tracking-[.12em] text-muted">{goal && goal !== item.title ? goal : scheduleLabel(item.routineSchedule)}</span></button>
+    <button type="button" onClick={onEdit} className="flex min-h-11 flex-col justify-center px-3 py-2 text-left hover:bg-wash"><span className={clsx('text-[15px] font-semibold leading-snug', item.status === 'done' && 'text-muted line-through', item.status === 'skipped' && 'text-muted')}>{item.title}</span>{item.note && <RoutineNote note={item.note} />}<span className="mt-1 text-[10px] font-bold uppercase tracking-[.12em] text-muted">{goal && goal !== item.title ? goal : scheduleLabel(item.routineSchedule)}</span></button>
     <div className="flex items-center"><button type="button" aria-label={`Hold and drag ${item.title} to move it`} onPointerDown={startDrag} onPointerUp={endDrag} onPointerCancel={endDrag} className="inline-flex h-11 w-9 touch-none items-center justify-center text-muted"><Grip width={18} height={18} /></button><Check state={item.status} label={item.status === 'done' ? `Mark ${item.title} as not done` : `Mark ${item.title} as done`} onClick={() => onStatus(item.status === 'todo' ? 'done' : 'todo')} /></div>
   </div>;
 }
@@ -147,6 +151,8 @@ function RoutineItemSheet({ plan, weekStart, date, item, onClose }: { plan: Plan
   const [targetDate, setTargetDate] = useState(date);
   const [start, setStart] = useState(item?.start ?? template?.start ?? '09:00');
   const [duration, setDuration] = useState(String(item?.duration ?? template?.duration ?? 45));
+  const [note, setNote] = useState(item ? item.note ?? '' : template?.note ?? '');
+  const [alertMinutes, setAlertMinutes] = useState(item ? item.alertMinutes === undefined ? '' : String(item.alertMinutes) : template?.alertMinutes === undefined ? '' : String(template.alertMinutes));
   const [goalId, setGoalId] = useState(item?.goalId ?? '');
   const [repeat, setRepeat] = useState(!!template || !item);
   const [repeatDays, setRepeatDays] = useState<number[]>(template?.days.length ? template.days : [initialDay]);
@@ -155,14 +161,14 @@ function RoutineItemSheet({ plan, weekStart, date, item, onClose }: { plan: Plan
   const toggleDay = (day: number) => setRepeatDays(value => value.includes(day) ? value.filter(candidate => candidate !== day) : [...value, day].sort());
 
   const save = () => {
-    const base: Item = { ...(item ?? { id: uid(), status: 'todo' as const }), title: title.trim(), category: 'none', goalId: goalId || undefined, routineSchedule: schedule, duration: +duration, startDate: schedule === 'pool' ? weekStart : targetDate, ...(schedule === 'fixed' ? { start } : { start: undefined, end: undefined, part: schedule === 'flexible' ? 'morning' : undefined }) };
+    const base: Item = { ...(item ?? { id: uid(), status: 'todo' as const }), title: title.trim(), category: 'none', goalId: goalId || undefined, routineSchedule: schedule, duration: +duration, note: note.trim() || undefined, alertMinutes: alertMinutes === '' ? undefined : +alertMinutes as Item['alertMinutes'], startDate: schedule === 'pool' ? weekStart : targetDate, ...(schedule === 'fixed' ? { start } : { start: undefined, end: undefined, part: schedule === 'flexible' ? 'morning' : undefined }) };
     if (!repeat) {
       saveItem(plan.id, date, { ...base, templateId: undefined });
     } else if (template) {
-      const nextTemplate: RoutineTemplate = { ...template, title: base.title, goalId: base.goalId, schedule, days: schedule === 'pool' ? [] : repeatDays, start: schedule === 'fixed' ? start : undefined, duration: +duration };
+      const nextTemplate: RoutineTemplate = { ...template, title: base.title, note: base.note, alertMinutes: base.alertMinutes, goalId: base.goalId, schedule, days: schedule === 'pool' ? [] : repeatDays, start: schedule === 'fixed' ? start : undefined, duration: +duration };
       saveRoutineOccurrence(plan.id, targetDate, base, nextTemplate, scope);
     } else {
-      const nextTemplate: RoutineTemplate = { id: uid(), title: base.title, goalId: base.goalId, schedule, days: schedule === 'pool' ? [] : repeatDays, start: schedule === 'fixed' ? start : undefined, duration: +duration, order: plan.routine?.templates.length ?? 0, active: true, effectiveFrom: weekStart };
+      const nextTemplate: RoutineTemplate = { id: uid(), title: base.title, note: base.note, alertMinutes: base.alertMinutes, goalId: base.goalId, schedule, days: schedule === 'pool' ? [] : repeatDays, start: schedule === 'fixed' ? start : undefined, duration: +duration, order: plan.routine?.templates.length ?? 0, active: true, effectiveFrom: weekStart };
       addRoutineTemplate(plan.id, nextTemplate, weekStart);
     }
     onClose();
@@ -174,11 +180,13 @@ function RoutineItemSheet({ plan, weekStart, date, item, onClose }: { plan: Plan
       <Segmented label="Scheduling" value={schedule} onChange={setSchedule} options={[{ id: 'fixed', label: 'Fixed' }, { id: 'flexible', label: 'Flexible' }, { id: 'pool', label: 'This week' }]} />
       {schedule !== 'pool' && <SelectField label="Day" value={targetDate} onChange={event => { const next = event.target.value; const nextDay = dates.indexOf(next); if (repeatDays.length === 1 && repeatDays[0] === dates.indexOf(targetDate)) setRepeatDays([nextDay]); setTargetDate(next); }}>{dates.map(value => <option key={value} value={value}>{longDay(value)}</option>)}</SelectField>}
       <div className="grid grid-cols-2 gap-3">{schedule === 'fixed' ? <Field label="Starts" type="time" value={start} onChange={event => setStart(event.target.value)} /> : <div />}<SelectField label="Duration" value={duration} onChange={event => setDuration(event.target.value)}>{[15, 30, 45, 60, 90, 120].map(value => <option key={value} value={value}>{span(value)}</option>)}</SelectField></div>
+      <label className="flex flex-col gap-1.5"><span className="text-sm font-semibold">Note (optional)</span><textarea value={note} maxLength={500} onChange={event => setNote(event.target.value)} rows={3} placeholder="Details you will need when the task comes up" className="w-full resize-y rounded-[4px] border border-edge bg-surface px-3 py-3 text-base text-ink placeholder:text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20" /><span className="text-right text-[11px] text-muted">{note.length}/500</span></label>
+      <SelectField label="Set alert" value={alertMinutes} onChange={event => setAlertMinutes(event.target.value)}><option value="">No alert</option><option value="0">At start</option><option value="5">5 minutes before</option><option value="10">10 minutes before</option><option value="15">15 minutes before</option><option value="30">30 minutes before</option><option value="60">1 hour before</option></SelectField>
       {plan.routine?.goals.length ? <SelectField label="Goal (optional)" value={goalId} onChange={event => setGoalId(event.target.value)}><option value="">No goal</option>{plan.routine.goals.map(goal => <option key={goal.id} value={goal.id}>{goal.title}</option>)}</SelectField> : null}
       <label className="flex min-h-12 items-center justify-between gap-4 border-y border-line py-2 text-sm font-semibold"><span><span className="block">Repeat each week</span><span className="mt-0.5 block text-[12px] font-normal text-muted">Turn this occurrence into a reusable template.</span></span><input type="checkbox" checked={repeat} onChange={event => setRepeat(event.target.checked)} className="h-5 w-5 accent-[var(--accent)]" /></label>
       {repeat && schedule !== 'pool' && <div><span className="text-sm font-semibold">Repeats on</span><div className="mt-2 grid grid-cols-7 border-t border-l border-line">{DAY_NAMES.map((name, day) => <button key={day} type="button" aria-pressed={repeatDays.includes(day)} onClick={() => toggleDay(day)} className={clsx('h-11 border-r border-b border-line text-[12px] font-bold', repeatDays.includes(day) ? 'bg-ink text-ground' : 'bg-surface text-muted')}>{name}</button>)}</div></div>}
-      {item && template && <SelectField label="Apply this change to" value={scope} onChange={event => setScope(event.target.value as RoutineScope)}><option value="one">Only this occurrence</option><option value="future">This and future occurrences</option><option value="all">Every occurrence</option></SelectField>}
-      {item && schedule === 'fixed' && <section className="border-t border-line pt-4"><span className="text-sm font-semibold">Calendar</span><div className="mt-2 grid grid-cols-2 gap-2"><Button onClick={() => downloadItemCalendar(plan, item, date)}>Download event</Button><a href={googleCalendarUrl(plan, item, date)} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center justify-center rounded-[4px] border border-edge bg-surface px-3 text-center text-sm font-bold">Open in Google</a></div></section>}
+      {item && template && <SelectField label="Apply this change to" value={scope} onChange={event => setScope(event.target.value as RoutineScope)}><option value="one">This day only</option><option value="future">This and future days</option></SelectField>}
+      {item && <section className="border-t border-line pt-4"><span className="text-sm font-semibold">Calendar</span><p className="mt-1 text-[12px] leading-relaxed text-muted">{schedule === 'fixed' ? 'The event keeps this time and alert.' : 'Flexible work is added as an all-day event.'}</p><div className="mt-2 grid grid-cols-2 gap-2"><Button onClick={() => downloadItemCalendar(plan, { ...item, title: title.trim(), note: note.trim() || undefined, alertMinutes: alertMinutes === '' ? undefined : +alertMinutes as Item['alertMinutes'], start: schedule === 'fixed' ? start : undefined, duration: +duration }, targetDate)}>Add to calendar</Button>{schedule === 'fixed' ? <a href={googleCalendarUrl(plan, { ...item, title: title.trim(), note: note.trim() || undefined, start, duration: +duration }, targetDate)} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center justify-center rounded-[4px] border border-edge bg-surface px-3 text-center text-sm font-bold">Open in Google</a> : <Button disabled>Google needs a time</Button>}</div></section>}
       {item && <div className="flex items-center justify-between gap-3 border-t border-line pt-4"><Button variant="ghost" onClick={() => { patchItem(plan.id, date, item.id, { status: item.status === 'skipped' ? 'todo' : 'skipped' }); onClose(); }}>{item.status === 'skipped' ? 'Restore' : 'Skip this time'}</Button><Button variant="danger" onClick={() => { const chosen = template ? scope : 'one'; if (confirm(`Remove “${item.title}”?`)) { removeRoutineOccurrence(plan.id, date, item, chosen); onClose(); } }}>Remove</Button></div>}
     </div>
   </Sheet>;

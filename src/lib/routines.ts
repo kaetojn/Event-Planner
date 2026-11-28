@@ -87,6 +87,7 @@ export function routineOccurrence(template: RoutineTemplate, date: string): Item
     startDate: date,
     ...(fixed && template.start ? { start: template.start } : template.schedule === 'flexible' ? { part: partOf(template.start ? toMin(template.start) : 9 * 60) } : {}),
     ...(template.note ? { note: template.note } : {}),
+    ...(template.alertMinutes !== undefined ? { alertMinutes: template.alertMinutes } : {}),
     status: 'todo',
   };
 }

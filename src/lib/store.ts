@@ -112,10 +112,23 @@ export function saveRoutineOccurrence(planId: string, date: string, item: Item, 
       if (target) target.items.push({ ...item, startDate: date });
       return { ...plan, days: cleared };
     }
-    const updatedTemplate = { ...template, effectiveFrom: scope === 'future' ? date : template.effectiveFrom };
-    let days = plan.days.map(day => ({
+    const updatedTemplate = { ...template };
+    const days = plan.days.map(day => ({
       ...day,
-      items: day.items.filter(candidate => candidate.templateId !== template.id || (scope === 'future' && day.date < date)),
+      items: day.items.map(candidate => {
+        if (candidate.templateId !== template.id || candidate.status === 'done' || (scope === 'future' && day.date < date)) return candidate;
+        return {
+          ...candidate,
+          title: updatedTemplate.title,
+          goalId: updatedTemplate.goalId,
+          routineSchedule: updatedTemplate.schedule,
+          duration: updatedTemplate.duration,
+          start: updatedTemplate.schedule === 'fixed' ? updatedTemplate.start : undefined,
+          part: updatedTemplate.schedule === 'flexible' ? ('morning' as const) : undefined,
+          note: updatedTemplate.note,
+          alertMinutes: updatedTemplate.alertMinutes,
+        };
+      }),
     }));
     const routine = { ...plan.routine, templates: plan.routine.templates.map(candidate => candidate.id === template.id ? updatedTemplate : candidate) };
     let next: Plan = { ...plan, routine, days };
