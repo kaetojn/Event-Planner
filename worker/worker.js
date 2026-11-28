@@ -768,6 +768,7 @@ async function token(request, env) {
 const INSTRUCTIONS = `Plan A holds the user's plans: routines, weekends away, trips, birthdays, wedding days and other events.
 A plan has days. Each day has items in time order. An item can have a category and either a start time (24-hour "HH:MM", with an optional end) or a part of the day (morning, afternoon or evening). Timed items may span dates and use IANA time zones, especially flights.
 A routine has reusable templates and dated occurrences. Completion or a one-time move changes the dated occurrence, not the template. Show a draft and get agreement before creating a routine.
+Later routine weeks are generated on demand; use clear_days for holidays and update_template to change future occurrences.
 A plan also has a checklist of tasks, fixed costs such as flights and hotels, and an optional budget.
 Call get_profile before suggesting anything, and follow the user's interests, pace, spending style and things to avoid.
 When you propose places, check them with your own search or maps tools first. Never invent a place, an address, opening hours or a price; leave a field out when you are not sure.
@@ -833,6 +834,7 @@ const TOOLS = [
           title: { type: 'string' }, goal: { type: 'string', description: 'Exact title of a goal in goals' }, schedule: { type: 'string', enum: ['fixed', 'flexible', 'pool'] },
           days: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 6 }, description: 'Monday is 0. Pool items leave this empty.' },
           start: { type: 'string', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$' }, duration: { type: 'integer', minimum: 15, maximum: 180 },
+          note: { type: 'string', maxLength: 500, description: 'Optional note copied to each occurrence.' },
         } } },
       },
     },
@@ -840,7 +842,7 @@ const TOOLS = [
   },
   {
     name: 'add_items',
-    description: 'Adds items to days of a plan. Each item needs a date that is in the plan, a title, and either start or part.',
+    description: 'Adds items to days of a plan. Each item needs a date, a title, and either start or part. For a routine date after its last day, the needed weeks are generated first.',
     inputSchema: {
       type: 'object', required: ['plan_id', 'items'],
       properties: { plan_id: idArg, items: { type: 'array', minItems: 1, maxItems: 60, items: { type: 'object', required: ['date', 'title'], properties: { date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }, ...itemFields } } } },
@@ -855,6 +857,31 @@ const TOOLS = [
       properties: { plan_id: idArg, item_id: { type: 'string' }, ...itemFields, status: { type: 'string', enum: ['todo', 'done', 'skipped'] }, remove: { type: 'boolean', description: 'true to delete the item' } },
     },
     annotations: { title: 'Update an item', readOnlyHint: false, destructiveHint: true },
+  },
+  {
+    name: 'extend_routine',
+    description: 'Generates dated routine days and template occurrences through the Sunday of the week containing through.',
+    inputSchema: { type: 'object', required: ['plan_id', 'through'], properties: { plan_id: idArg, through: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' } } },
+    annotations: { title: 'Extend a routine', readOnlyHint: false, destructiveHint: false },
+  },
+  {
+    name: 'clear_days',
+    description: 'Clears routine items across an inclusive date range for holidays or time away. Done items and case-insensitive keep titles are preserved; other items are skipped by default or removed.',
+    inputSchema: { type: 'object', required: ['plan_id', 'from', 'to'], properties: {
+      plan_id: idArg, from: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }, to: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
+      keep: { type: 'array', items: { type: 'string' }, maxItems: 50 }, mode: { type: 'string', enum: ['skip', 'remove'], default: 'skip' },
+    } },
+    annotations: { title: 'Clear routine days', readOnlyHint: false, destructiveHint: true },
+  },
+  {
+    name: 'update_template',
+    description: 'Changes a routine template and applies the supplied fields to its unfinished occurrences on or after from. Later generated weeks use the updated template.',
+    inputSchema: { type: 'object', required: ['plan_id', 'template_id'], properties: {
+      plan_id: idArg, template_id: { type: 'string' }, title: { type: 'string' }, note: { type: 'string', maxLength: 500 },
+      start: { type: 'string', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$' }, duration: { type: 'integer' },
+      from: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'Defaults to today.' },
+    } },
+    annotations: { title: 'Update a routine template', readOnlyHint: false, destructiveHint: false },
   },
   { name: 'add_tasks', description: 'Adds tasks to a plan\'s checklist.', inputSchema: { type: 'object', required: ['plan_id', 'tasks'], properties: { plan_id: idArg, tasks: { type: 'array', minItems: 1, maxItems: 40, items: { type: 'string' } } } }, annotations: { title: 'Add tasks', readOnlyHint: false, destructiveHint: false } },
   { name: 'add_cost', description: 'Adds a fixed cost that is not tied to a time of day, such as flights or a hotel.', inputSchema: { type: 'object', required: ['plan_id', 'label', 'amount'], properties: { plan_id: idArg, label: { type: 'string' }, amount: { type: 'number', minimum: 0 } } }, annotations: { title: 'Add a cost', readOnlyHint: false, destructiveHint: false } },
@@ -913,6 +940,52 @@ const r2 = n => Math.round(n * 100) / 100;
 const sortKey = i => (i.start ? toMin(i.start) : { morning: 479.5, afternoon: 779.5, evening: 1079.5 }[i.part] ?? 479.5);
 const totalOf = plan => r2(plan.costs.reduce((t, c) => t + c.amount, 0) + plan.days.reduce((t, d) => t + d.items.reduce((s, i) => s + (i.status === 'skipped' ? 0 : i.cost || 0), 0), 0));
 const validDate = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d)) && !Number.isNaN(Date.parse(`${d}T12:00:00Z`));
+const dateMs = date => Date.parse(`${date}T12:00:00Z`);
+const isoDate = value => new Date(value).toISOString().slice(0, 10);
+const shiftDate = (date, amount) => isoDate(dateMs(date) + amount * DAY * 1000);
+const mondayFor = date => shiftDate(date, -((new Date(dateMs(date)).getUTCDay() + 6) % 7));
+
+/** Creates one dated occurrence from a routine template. */
+function occurrenceFor(template, date) {
+  const occurrenceDate = template.schedule === 'pool' ? mondayFor(date) : date;
+  return {
+    id: `${template.id}-${occurrenceDate}`,
+    templateId: template.id,
+    ...(template.goalId ? { goalId: template.goalId } : {}),
+    title: template.title,
+    category: 'none',
+    routineSchedule: template.schedule,
+    duration: template.duration,
+    order: template.order,
+    startDate: occurrenceDate,
+    ...(template.schedule === 'fixed' && template.start ? { start: template.start } : template.schedule === 'flexible' ? { part: 'morning' } : {}),
+    ...(template.note ? { note: template.note } : {}),
+    status: 'todo',
+  };
+}
+
+/** Appends complete weeks to an active routine and returns the number of days added. */
+function extendRoutine(plan, through) {
+  if (plan.kind !== 'routine' || !plan.routine || plan.routine.state === 'ended') return 0;
+  if (!validDate(through)) throw new Error('Use a valid date for through, such as 2027-12-11.');
+  const last = [...plan.days].sort((a, b) => a.date.localeCompare(b.date)).at(-1)?.date;
+  if (!last) throw new Error('This routine has no starting week to extend.');
+  const sunday = shiftDate(mondayFor(through), 6);
+  if (sunday <= last) return 0;
+  const extendedDays = Math.round((dateMs(sunday) - dateMs(last)) / (DAY * 1000));
+  if (plan.days.length + extendedDays > 371) throw new Error('A routine can contain at most 371 days. Choose an earlier through date.');
+
+  for (let offset = 1; offset <= extendedDays; offset++) {
+    const date = shiftDate(last, offset);
+    const mondayIndex = (new Date(dateMs(date)).getUTCDay() + 6) % 7;
+    const items = plan.routine.templates
+      .filter(template => template.active !== false && (!template.effectiveFrom || date >= template.effectiveFrom))
+      .filter(template => template.schedule === 'pool' ? mondayIndex === 0 : template.days?.includes(mondayIndex))
+      .map(template => occurrenceFor(template, date));
+    plan.days.push({ date, items });
+  }
+  return extendedDays;
+}
 
 /** Reads the item fields out of a tool call, refusing times that are not real times. */
 function itemFrom(a, base = {}) {
@@ -1006,7 +1079,8 @@ async function runTool(name, a, env, user) {
     const templates = (Array.isArray(a.items) ? a.items : []).slice(0, 40).map((entry, order) => {
       const schedule = ['fixed', 'flexible', 'pool'].includes(entry.schedule) ? entry.schedule : 'flexible';
       const days = schedule === 'pool' ? [] : [...new Set((Array.isArray(entry.days) ? entry.days : []).map(Number).filter(day => Number.isInteger(day) && day >= 0 && day <= 6))];
-      return { id: randomId(8), title: String(entry.title || '').trim().slice(0, 120), ...(goalByTitle.get(String(entry.goal || '').toLowerCase()) ? { goalId: goalByTitle.get(String(entry.goal || '').toLowerCase()) } : {}), schedule, days, ...(schedule === 'fixed' && validTime(entry.start) ? { start: entry.start } : {}), duration: Math.min(180, Math.max(15, Math.round(+entry.duration || 45))), order, active: true, effectiveFrom: a.week_start };
+      const note = String(entry.note || '').trim().slice(0, 500);
+      return { id: randomId(8), title: String(entry.title || '').trim().slice(0, 120), ...(goalByTitle.get(String(entry.goal || '').toLowerCase()) ? { goalId: goalByTitle.get(String(entry.goal || '').toLowerCase()) } : {}), schedule, days, ...(schedule === 'fixed' && validTime(entry.start) ? { start: entry.start } : {}), duration: Math.min(180, Math.max(15, Math.round(+entry.duration || 45))), ...(note ? { note } : {}), order, active: true, effectiveFrom: a.week_start };
     }).filter(template => template.title && (template.schedule === 'pool' || template.days.length));
     if (!templates.length) throw new Error('Add at least one routine item with a day, or put it in the weekly pool.');
     const days = Array.from({ length: 7 }, (_, offset) => ({ date: new Date(start.getTime() + offset * DAY * 1000).toISOString().slice(0, 10), items: [] }));
@@ -1014,7 +1088,7 @@ async function runTool(name, a, env, user) {
       const assigned = template.schedule === 'pool' ? [0] : template.days;
       for (const day of assigned) {
         const date = days[day].date;
-        days[day].items.push({ id: `${template.id}-${template.schedule === 'pool' ? a.week_start : date}`, templateId: template.id, ...(template.goalId ? { goalId: template.goalId } : {}), title: template.title, category: 'none', routineSchedule: template.schedule, duration: template.duration, order: template.order, startDate: date, ...(template.schedule === 'fixed' && template.start ? { start: template.start } : template.schedule === 'flexible' ? { part: 'morning' } : {}), status: 'todo' });
+        days[day].items.push(occurrenceFor(template, date));
       }
     }
     const at = stamp();
@@ -1032,6 +1106,8 @@ async function runTool(name, a, env, user) {
 
   if (name === 'add_items') {
     if (!Array.isArray(a.items) || !a.items.length) throw new Error('Send at least one item.');
+    for (const item of a.items) if (!validDate(item.date)) throw new Error('Every item needs a valid date in YYYY-MM-DD form.');
+    const extendedDays = extendRoutine(plan, a.items.map(item => item.date).sort().at(-1));
     const added = [];
     for (const x of a.items) {
       const day = plan.days.find(d => d.date === x.date);
@@ -1041,17 +1117,19 @@ async function runTool(name, a, env, user) {
       added.push({ date: x.date, id: item.id, title: item.title });
     }
     await savePlan(env, doc);
-    return { added, planned_total: totalOf(plan) };
+    return { added, planned_total: totalOf(plan), ...(extendedDays ? { extended_days: extendedDays } : {}) };
   }
 
   if (name === 'update_item') {
+    const occurrenceDate = String(a.item_id || '').match(/-(\d{4}-\d{2}-\d{2})$/)?.[1];
+    const extendedDays = occurrenceDate ? extendRoutine(plan, occurrenceDate) : 0;
     for (const day of plan.days) {
       const n = day.items.findIndex(i => i.id === a.item_id);
       if (n < 0) continue;
       if (a.remove) {
         const [gone] = day.items.splice(n, 1);
         await savePlan(env, doc);
-        return { removed: gone.title };
+        return { removed: gone.title, ...(extendedDays ? { extended_days: extendedDays } : {}) };
       }
       const item = itemFrom(a, day.items[n]);
       if (a.status !== undefined) {
@@ -1060,9 +1138,78 @@ async function runTool(name, a, env, user) {
       }
       day.items[n] = item;
       await savePlan(env, doc);
-      return { updated: { date: day.date, ...item } };
+      return { updated: { date: day.date, ...item }, ...(extendedDays ? { extended_days: extendedDays } : {}) };
     }
     throw new Error('No item with that id in this plan. Use get_plan to find it.');
+  }
+
+  if (name === 'extend_routine') {
+    if (plan.kind !== 'routine' || !plan.routine) throw new Error('extend_routine can only be used with a routine plan.');
+    const extendedDays = extendRoutine(plan, a.through);
+    if (extendedDays) await savePlan(env, doc);
+    return { extended_days: extendedDays, from: plan.days[0]?.date, to: plan.days.at(-1)?.date };
+  }
+
+  if (name === 'clear_days') {
+    if (plan.kind !== 'routine' || !plan.routine) throw new Error('clear_days can only be used with a routine plan.');
+    if (!validDate(a.from) || !validDate(a.to) || a.to < a.from) throw new Error('Use valid from and to dates, with to on or after from.');
+    const mode = a.mode === 'remove' ? 'remove' : 'skip';
+    const keep = new Set((Array.isArray(a.keep) ? a.keep : []).map(title => String(title).trim().toLowerCase()).filter(Boolean));
+    const extendedDays = extendRoutine(plan, a.to);
+    let cleared = 0;
+    for (const day of plan.days) {
+      if (day.date < a.from || day.date > a.to) continue;
+      if (mode === 'remove') {
+        day.items = day.items.filter(item => {
+          if (item.status === 'done' || keep.has(item.title.toLowerCase())) return true;
+          cleared++;
+          return false;
+        });
+      } else {
+        day.items = day.items.map(item => {
+          if (item.status === 'done' || keep.has(item.title.toLowerCase()) || item.status === 'skipped') return item;
+          cleared++;
+          return { ...item, status: 'skipped' };
+        });
+      }
+    }
+    await savePlan(env, doc);
+    return { cleared, mode, extended_days: extendedDays };
+  }
+
+  if (name === 'update_template') {
+    if (plan.kind !== 'routine' || !plan.routine) throw new Error('update_template can only be used with a routine plan.');
+    const template = plan.routine.templates.find(candidate => candidate.id === a.template_id);
+    if (!template) throw new Error('No template with that id in this routine. Use get_plan to find it.');
+    const from = a.from ?? stamp().slice(0, 10);
+    if (!validDate(from)) throw new Error('Use a valid from date in YYYY-MM-DD form.');
+    if (a.title !== undefined) {
+      const title = String(a.title).trim().slice(0, 120);
+      if (!title) throw new Error('A template title cannot be empty.');
+      template.title = title;
+    }
+    if (a.note !== undefined) {
+      const note = String(a.note).trim().slice(0, 500);
+      if (note) template.note = note; else delete template.note;
+    }
+    if (a.start !== undefined) {
+      if (template.schedule !== 'fixed') throw new Error('start can only be changed on a fixed template.');
+      if (!validTime(a.start)) throw new Error('Use a 24-hour start time in HH:MM form.');
+      template.start = a.start;
+    }
+    if (a.duration !== undefined) template.duration = Math.min(180, Math.max(15, Math.round(+a.duration || 15)));
+
+    let updatedOccurrences = 0;
+    for (const day of plan.days) for (const item of day.items) {
+      if (day.date < from || item.templateId !== template.id || item.status === 'done') continue;
+      if (a.title !== undefined) item.title = template.title;
+      if (a.note !== undefined) { if (template.note) item.note = template.note; else delete item.note; }
+      if (a.start !== undefined) item.start = template.start;
+      if (a.duration !== undefined) item.duration = template.duration;
+      updatedOccurrences++;
+    }
+    await savePlan(env, doc);
+    return { updated_template: template.id, updated_occurrences: updatedOccurrences, from };
   }
 
   if (name === 'add_tasks') {
@@ -1090,3 +1237,5 @@ async function runTool(name, a, env, user) {
 
   throw new Error(`Unknown tool ${name}`);
 }
+
+export { extendRoutine, occurrenceFor, runTool };
