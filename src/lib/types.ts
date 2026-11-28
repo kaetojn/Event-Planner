@@ -82,6 +82,7 @@ export interface RoutineGoal {
 export interface RoutineTemplate {
   id: string;
   title: string;
+  note?: string;
   goalId?: string;
   schedule: RoutineSchedule;
   /** Monday is 0 and Sunday is 6. Pool items intentionally have no assigned days. */
@@ -94,7 +95,7 @@ export interface RoutineTemplate {
 }
 
 export interface RoutineModel {
-  state: 'draft' | 'active';
+  state: 'draft' | 'active' | 'ended';
   goals: RoutineGoal[];
   templates: RoutineTemplate[];
   /** The original brief is kept so the draft can be rebuilt without asking the person to retype it. */
