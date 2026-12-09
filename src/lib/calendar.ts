@@ -3,11 +3,25 @@ import type { Item, Plan } from './types';
 
 const esc = (s: string) => s.replaceAll('\\', '\\\\').replaceAll('\n', '\\n').replaceAll(',', '\\,').replaceAll(';', '\\;');
 const partTime = { morning: '09:00', afternoon: '13:00', evening: '18:00' } as const;
+const alertLines = (item: Item) => item.alertMinutes === undefined ? [] : ['BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(item.title)}`, `TRIGGER:-PT${item.alertMinutes}M`, 'END:VALARM'];
+
+function fold(line: string) {
+  const encoder = new TextEncoder();
+  const rows: string[] = [];
+  let current = '', first = true, limit = 75;
+  for (const character of line) {
+    if (encoder.encode(current + character).length > limit && current) {
+      rows.push(`${first ? '' : ' '}${current}`); current = character; first = false; limit = 74;
+    } else current += character;
+  }
+  rows.push(`${first ? '' : ' '}${current}`);
+  return rows.join('\r\n');
+}
 
 function range(item: Item, fallbackDate: string) {
   const startDate = item.startDate ?? fallbackDate;
   const start = item.start ?? partTime[item.part ?? 'morning'];
-  const fallback = addMinutes(startDate, start, 60);
+  const fallback = addMinutes(startDate, start, item.duration ?? 60);
   return { startDate, start, endDate: item.endDate ?? fallback.date, end: item.end ?? fallback.time };
 }
 
@@ -15,11 +29,20 @@ function vevent(plan: Plan, item: Item, fallbackDate: string) {
   const r = range(item, fallbackDate), now = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
   const location = item.flight?.from && item.flight?.to ? `${item.flight.from} to ${item.flight.to}` : [item.place, item.address].filter(Boolean).join(', ');
   const details = [item.note, item.flight?.number && [item.flight.airline, item.flight.number].filter(Boolean).join(' ')].filter(Boolean).join('\n');
-  return ['BEGIN:VEVENT', `UID:${item.id}@plan-a`, `DTSTAMP:${now}`, `DTSTART${item.startZone ? `;TZID=${item.startZone}` : ''}:${localStamp(r.startDate, r.start)}`, `DTEND${item.endZone || item.startZone ? `;TZID=${item.endZone ?? item.startZone}` : ''}:${localStamp(r.endDate, r.end)}`, `SUMMARY:${esc(item.title)}`, location ? `LOCATION:${esc(location)}` : '', details ? `DESCRIPTION:${esc(details)}` : '', 'END:VEVENT'].filter(Boolean).join('\r\n');
+  const lines = ['BEGIN:VEVENT', `UID:${item.id}@plan-a`, `DTSTAMP:${now}`];
+  if (plan.kind === 'routine' && !item.start) {
+    const tomorrow = addMinutes(r.startDate, '00:00', 1440).date;
+    lines.push(`DTSTART;VALUE=DATE:${r.startDate.replaceAll('-', '')}`, `DTEND;VALUE=DATE:${tomorrow.replaceAll('-', '')}`);
+  } else lines.push(`DTSTART${item.startZone ? `;TZID=${item.startZone}` : ''}:${localStamp(r.startDate, r.start)}`, `DTEND${item.endZone || item.startZone ? `;TZID=${item.endZone ?? item.startZone}` : ''}:${localStamp(r.endDate, r.end)}`);
+  lines.push(`SUMMARY:${esc(item.title)}`);
+  if (location) lines.push(`LOCATION:${esc(location)}`);
+  if (details) lines.push(`DESCRIPTION:${esc(details)}`);
+  lines.push(...alertLines(item), 'END:VEVENT');
+  return lines.map(fold).join('\r\n');
 }
 
 function file(name: string, events: string[]) {
-  const text = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Plan A//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', ...events, 'END:VCALENDAR'].join('\r\n');
+  const text = `${['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Plan A//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', ...events, 'END:VCALENDAR'].join('\r\n')}\r\n`;
   const url = URL.createObjectURL(new Blob([text], { type: 'text/calendar;charset=utf-8' }));
   const a = document.createElement('a');
   a.href = url; a.download = `${name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'plan'}.ics`; a.click();

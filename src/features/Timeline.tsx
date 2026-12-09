@@ -398,6 +398,7 @@ export function ItemSheet({ plan, day, item, onClose }: { plan: Plan; day: Day; 
   const [spot, setSpot] = useState<{ address?: string; lat?: number; lng?: number }>(item ? { address: item.address, lat: item.lat, lng: item.lng } : {});
   const [cost, setCost] = useState(item?.cost ? String(item.cost) : '');
   const [note, setNote] = useState(item?.note ?? '');
+  const [alertMinutes, setAlertMinutes] = useState(item?.alertMinutes === undefined ? '' : String(item.alertMinutes));
   const [airline, setAirline] = useState(item?.flight?.airline ?? '');
   const [flightNumber, setFlightNumber] = useState(item?.flight?.number ?? '');
   const [from, setFrom] = useState(item?.flight?.from ?? '');
@@ -435,7 +436,7 @@ export function ItemSheet({ plan, day, item, onClose }: { plan: Plan; day: Day; 
       accent: category === 'none' ? undefined : accent,
       ...(when === 'time' ? { startDate, start, endDate: end ? endDate : undefined, end: end || undefined, startZone: startZone.trim() || undefined, endZone: end ? endZone.trim() || undefined : undefined } : { startDate, part }),
       place: category === 'flight' ? from.trim() || undefined : place.trim() || undefined,
-      ...(category !== 'flight' && place.trim() ? spot : {}), cost: +cost > 0 ? +cost : undefined, note: note.trim() || undefined,
+      ...(category !== 'flight' && place.trim() ? spot : {}), cost: +cost > 0 ? +cost : undefined, note: note.trim() || undefined, alertMinutes: alertMinutes === '' ? undefined : +alertMinutes as Item['alertMinutes'],
       ...(category === 'flight' ? { flight: { airline: airline.trim() || undefined, number: flightNumber.trim() || undefined, from: from.trim() || undefined, fromAddress: fromSpot.address, fromLat: fromSpot.lat, fromLng: fromSpot.lng, to: to.trim() || undefined, toAddress: toSpot.address, toLat: toSpot.lat, toLng: toSpot.lng } } : {}),
       ...(category === 'activity' ? { activity: { reference: activityReference.trim() || undefined } } : {}),
       ...(category === 'stay' ? { stay: { confirmation: stayConfirmation.trim() || undefined, room: stayRoom.trim() || undefined } } : {}),
@@ -527,8 +528,9 @@ export function ItemSheet({ plan, day, item, onClose }: { plan: Plan; day: Day; 
               onPick={p => { setPlace(p.name); setSpot({ address: p.address ?? p.detail, lat: p.lat, lng: p.lng }); }} />
           </>}
           <Field className="max-w-40" label="Cost (optional)" type="number" inputMode="decimal" min={0} value={cost} onChange={e => setCost(e.target.value)} placeholder="0" />
-          <label className="flex flex-col gap-1.5"><span className="text-sm font-semibold">Note (optional)</span><textarea value={note} onChange={e => setNote(e.target.value)} rows={3} className="w-full resize-y rounded-xl border border-edge bg-surface px-3 py-3 text-base text-ink placeholder:text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20" /></label>
-          {item && <section className="flex flex-col gap-2 border-t border-line pt-4"><div className="text-sm font-semibold">Calendar</div><div className="grid grid-cols-2 gap-2"><Button onClick={() => downloadItemCalendar(plan, item, day.date)}>Download event</Button><a href={googleCalendarUrl(plan, item, day.date)} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center justify-center rounded-full border border-edge bg-surface px-4 text-sm font-semibold">Open in Google</a></div></section>}
+          <label className="flex flex-col gap-1.5"><span className="text-sm font-semibold">Note (optional)</span><textarea value={note} maxLength={500} onChange={e => setNote(e.target.value)} rows={3} className="w-full resize-y rounded-xl border border-edge bg-surface px-3 py-3 text-base text-ink placeholder:text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20" /></label>
+          <SelectField label="Set alert" value={alertMinutes} onChange={event => setAlertMinutes(event.target.value)}><option value="">No alert</option><option value="0">At start</option><option value="5">5 minutes before</option><option value="10">10 minutes before</option><option value="15">15 minutes before</option><option value="30">30 minutes before</option><option value="60">1 hour before</option></SelectField>
+          {item && <section className="flex flex-col gap-2 border-t border-line pt-4"><div className="text-sm font-semibold">Calendar</div><div className="grid grid-cols-2 gap-2"><Button onClick={() => downloadItemCalendar(plan, { ...item, title: effectiveTitle, note: note.trim() || undefined, alertMinutes: alertMinutes === '' ? undefined : +alertMinutes as Item['alertMinutes'], startDate, start: when === 'time' ? start : undefined, endDate: end ? endDate : undefined, end: end || undefined, part: when === 'part' ? part : undefined }, day.date)}>Add to calendar</Button><a href={googleCalendarUrl(plan, { ...item, title: effectiveTitle, note: note.trim() || undefined, startDate, start: when === 'time' ? start : undefined, endDate: end ? endDate : undefined, end: end || undefined, part: when === 'part' ? part : undefined }, day.date)} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center justify-center rounded-full border border-edge bg-surface px-4 text-sm font-semibold">Open in Google</a></div></section>}
         </div>}
       </div>
     </Sheet>

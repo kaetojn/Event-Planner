@@ -16,14 +16,17 @@
 // Binding: a KV namespace with the variable name DB (set in wrangler.toml).
 
 const ALLOWED_ORIGINS = ['https://kaetojn.github.io', 'http://localhost:5173'];
+const WORKER_ORIGIN = 'https://plan-a.kaetojn.workers.dev';
 const MODEL = 'claude-sonnet-5-5';
 const DAY = 86400;
 const MAX_PLAN_BYTES = 300000;
+const ALERT_MINUTES = [0, 5, 10, 15, 30, 60];
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     try {
+      if (request.method === 'GET' && url.pathname.startsWith('/calendar/')) return await calendarFeed(env, url.pathname);
       if (url.pathname.startsWith('/.well-known/') || ['/authorize', '/token', '/register', '/mcp'].includes(url.pathname)) {
         return await connector(request, env, url);
       }
@@ -119,6 +122,68 @@ const getDoc = (env, id) => env.DB.get(`plan:${id}`, 'json');
 const putDoc = (env, doc) => env.DB.put(`plan:${doc.plan.id}`, JSON.stringify(doc));
 const publicUser = u => ({ email: u.email, name: u.name });
 const roleOf = (doc, user) => (doc.owner === user.email ? 'owner' : doc.editors.includes(user.email) ? 'editor' : null);
+
+const calendarUrl = doc => `${WORKER_ORIGIN}/calendar/${encodeURIComponent(doc.plan.id)}/${encodeURIComponent(doc.calendarToken)}.ics`;
+
+function ensureCalendarToken(doc, reset = false) {
+  if (!doc.calendarToken || reset) doc.calendarToken = randomId(24);
+  return calendarUrl(doc);
+}
+
+const icsEscape = value => String(value).replaceAll('\\', '\\\\').replace(/\r\n|\r|\n/g, '\\n').replaceAll(',', '\\,').replaceAll(';', '\\;');
+const icsZone = value => /^(?:UTC|[A-Za-z_]+(?:\/[A-Za-z0-9_+.-]+)+)$/.test(String(value || '')) ? value : 'America/Toronto';
+const icsStamp = (date, time) => `${date.replaceAll('-', '')}T${time.replace(':', '')}00`;
+
+function addWallMinutes(date, time, minutes) {
+  const value = new Date(`${date}T${time}:00Z`);
+  value.setUTCMinutes(value.getUTCMinutes() + minutes);
+  return { date: value.toISOString().slice(0, 10), time: value.toISOString().slice(11, 16) };
+}
+
+/** RFC 5545 content lines are at most 75 UTF-8 octets; continuations begin with one space. */
+function foldIcsLine(line) {
+  const rows = [];
+  let current = '', first = true, limit = 75;
+  for (const character of line) {
+    if (enc.encode(current + character).length > limit && current) {
+      rows.push(`${first ? '' : ' '}${current}`);
+      current = character;
+      first = false;
+      limit = 74;
+    } else current += character;
+  }
+  rows.push(`${first ? '' : ' '}${current}`);
+  return rows.join('\r\n');
+}
+
+function calendarText(plan) {
+  const made = stamp().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Plan A//Calendar//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', `X-WR-CALNAME:${icsEscape(plan.title)}`];
+  for (const day of plan.days) for (const item of day.items) {
+    if (item.status === 'skipped' || !item.start) continue;
+    const startDate = item.startDate || day.date;
+    const fallbackEnd = addWallMinutes(startDate, item.start, Math.max(1, Math.round(+item.duration || 60)));
+    const endDate = item.endDate || (item.end ? startDate : fallbackEnd.date);
+    const end = item.end || fallbackEnd.time;
+    const startZone = icsZone(item.startZone);
+    const endZone = icsZone(item.endZone || item.startZone);
+    lines.push('BEGIN:VEVENT', `UID:${icsEscape(`${item.id}.${plan.id}@plan-a`)}`, `DTSTAMP:${made}`, `DTSTART;TZID=${startZone}:${icsStamp(startDate, item.start)}`, `DTEND;TZID=${endZone}:${icsStamp(endDate, end)}`, `SUMMARY:${icsEscape(item.title)}`);
+    if (item.note) lines.push(`DESCRIPTION:${icsEscape(item.note)}`);
+    if (item.place || item.address) lines.push(`LOCATION:${icsEscape([item.place, item.address].filter(Boolean).join(', '))}`);
+    if (ALERT_MINUTES.includes(item.alertMinutes)) lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsEscape(item.title)}`, `TRIGGER:-PT${item.alertMinutes}M`, 'END:VALARM');
+    lines.push('END:VEVENT');
+  }
+  lines.push('END:VCALENDAR');
+  return `${lines.map(foldIcsLine).join('\r\n')}\r\n`;
+}
+
+async function calendarFeed(env, path) {
+  if (!env.DB) throw new HttpError(500, 'The KV binding named DB is not set on the Worker');
+  const match = path.match(/^\/calendar\/([\w-]{6,40})\/([\w-]+)\.ics$/);
+  const doc = match && await getDoc(env, match[1]);
+  if (!doc?.calendarToken || !(await same(match[2], doc.calendarToken))) throw new HttpError(404, 'That calendar link was not found.');
+  return new Response(calendarText(doc.plan), { status: 200, headers: { 'content-type': 'text/calendar; charset=utf-8', 'content-disposition': `inline; filename="${doc.plan.id}.ics"`, 'cache-control': 'no-store' } });
+}
 
 async function checkPassword(env, request, email, password) {
   const user = validEmail(email) ? await getUser(env, email) : null;
@@ -304,6 +369,14 @@ async function route(request, env, path) {
     if (doc.view) await env.DB.put(`view:${doc.view}`, id);
     await putDoc(env, doc);
     return ok({ view: doc.view });
+  }
+
+  if (path === '/plan/calendar') {
+    const { id, reset } = await readJson(request);
+    const doc = await openPlan(env, user, id, true);
+    const url = ensureCalendarToken(doc, reset === true);
+    await putDoc(env, doc);
+    return ok({ url, webcal: url.replace(/^https:/, 'webcal:') });
   }
 
   if (path === '/plan/invite' || path === '/plan/uninvite') {
@@ -769,6 +842,7 @@ const INSTRUCTIONS = `Plan A holds the user's plans: routines, weekends away, tr
 A plan has days. Each day has items in time order. An item can have a category and either a start time (24-hour "HH:MM", with an optional end) or a part of the day (morning, afternoon or evening). Timed items may span dates and use IANA time zones, especially flights.
 A routine has reusable templates and dated occurrences. Completion or a one-time move changes the dated occurrence, not the template. Show a draft and get agreement before creating a routine.
 Later routine weeks are generated on demand; use clear_days for holidays and update_template to change future occurrences.
+A timed item or routine template may have alert_minutes. Use calendar_link when the owner wants a calendar subscription URL.
 A plan also has a checklist of tasks, fixed costs such as flights and hotels, and an optional budget.
 Call get_profile before suggesting anything, and follow the user's interests, pace, spending style and things to avoid.
 When you propose places, check them with your own search or maps tools first. Never invent a place, an address, opening hours or a price; leave a field out when you are not sure.
@@ -790,7 +864,8 @@ const itemFields = {
   place: { type: 'string', description: 'Name of the place' },
   address: { type: 'string' },
   cost: { type: 'number', minimum: 0, description: 'Cost in dollars for the whole group' },
-  note: { type: 'string' },
+  note: { type: 'string', maxLength: 500 },
+  alert_minutes: { anyOf: [{ type: 'integer', enum: ALERT_MINUTES }, { type: 'null' }], description: 'Reminder at start (0), or 5, 10, 15, 30 or 60 minutes before. Null clears it.' },
   reference: { type: 'string', description: 'Ticket or booking reference for an activity' },
   confirmation: { type: 'string', description: 'Hotel confirmation number for a stay' },
   room: { type: 'string', description: 'Room number for a stay' },
@@ -835,6 +910,7 @@ const TOOLS = [
           days: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 6 }, description: 'Monday is 0. Pool items leave this empty.' },
           start: { type: 'string', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$' }, duration: { type: 'integer', minimum: 15, maximum: 180 },
           note: { type: 'string', maxLength: 500, description: 'Optional note copied to each occurrence.' },
+          alert_minutes: { type: 'integer', enum: ALERT_MINUTES, description: 'Optional reminder copied to each occurrence.' },
         } } },
       },
     },
@@ -879,9 +955,16 @@ const TOOLS = [
     inputSchema: { type: 'object', required: ['plan_id', 'template_id'], properties: {
       plan_id: idArg, template_id: { type: 'string' }, title: { type: 'string' }, note: { type: 'string', maxLength: 500 },
       start: { type: 'string', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$' }, duration: { type: 'integer' },
+      alert_minutes: { anyOf: [{ type: 'integer', enum: ALERT_MINUTES }, { type: 'null' }], description: 'Reminder for the template and unfinished future occurrences. Null clears it.' },
       from: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'Defaults to today.' },
     } },
     annotations: { title: 'Update a routine template', readOnlyHint: false, destructiveHint: false },
+  },
+  {
+    name: 'calendar_link',
+    description: 'Returns the private calendar subscription URL for a plan, creating its secret token if needed. Only the plan owner can use this.',
+    inputSchema: { type: 'object', required: ['plan_id'], properties: { plan_id: idArg } },
+    annotations: { title: 'Calendar subscription link', readOnlyHint: false, destructiveHint: false },
   },
   { name: 'add_tasks', description: 'Adds tasks to a plan\'s checklist.', inputSchema: { type: 'object', required: ['plan_id', 'tasks'], properties: { plan_id: idArg, tasks: { type: 'array', minItems: 1, maxItems: 40, items: { type: 'string' } } } }, annotations: { title: 'Add tasks', readOnlyHint: false, destructiveHint: false } },
   { name: 'add_cost', description: 'Adds a fixed cost that is not tied to a time of day, such as flights or a hotel.', inputSchema: { type: 'object', required: ['plan_id', 'label', 'amount'], properties: { plan_id: idArg, label: { type: 'string' }, amount: { type: 'number', minimum: 0 } } }, annotations: { title: 'Add a cost', readOnlyHint: false, destructiveHint: false } },
@@ -960,6 +1043,7 @@ function occurrenceFor(template, date) {
     startDate: occurrenceDate,
     ...(template.schedule === 'fixed' && template.start ? { start: template.start } : template.schedule === 'flexible' ? { part: 'morning' } : {}),
     ...(template.note ? { note: template.note } : {}),
+    ...(ALERT_MINUTES.includes(template.alertMinutes) ? { alertMinutes: template.alertMinutes } : {}),
     status: 'todo',
   };
 }
@@ -1015,7 +1099,12 @@ function itemFrom(a, base = {}) {
   if (a.place !== undefined) item.place = String(a.place).trim().slice(0, 80) || undefined;
   if (a.address !== undefined) item.address = String(a.address).trim().slice(0, 160) || undefined;
   if (a.cost !== undefined) item.cost = +a.cost > 0 ? r2(+a.cost) : undefined;
-  if (a.note !== undefined) item.note = String(a.note).trim().slice(0, 300) || undefined;
+  if (a.note !== undefined) item.note = String(a.note).trim().slice(0, 500) || undefined;
+  if (a.alert_minutes !== undefined) {
+    if (a.alert_minutes === null || a.alert_minutes === '') delete item.alertMinutes;
+    else if (ALERT_MINUTES.includes(+a.alert_minutes)) item.alertMinutes = +a.alert_minutes;
+    else throw new Error('alert_minutes must be 0, 5, 10, 15, 30 or 60.');
+  }
   if (a.reference !== undefined) item.activity = { ...item.activity, reference: String(a.reference).trim().slice(0, 80) || undefined };
   if (a.confirmation !== undefined) item.stay = { ...item.stay, confirmation: String(a.confirmation).trim().slice(0, 80) || undefined };
   if (a.room !== undefined) item.stay = { ...item.stay, room: String(a.room).trim().slice(0, 40) || undefined };
@@ -1033,13 +1122,18 @@ function itemFrom(a, base = {}) {
   return item;
 }
 
+const describeTemplate = template => {
+  const { alertMinutes, ...fields } = template;
+  return { ...fields, ...(ALERT_MINUTES.includes(alertMinutes) ? { alert_minutes: alertMinutes } : {}) };
+};
+
 const describe = plan => ({
   id: plan.id, title: plan.title, kind: plan.kind, destination: plan.destination, detail: plan.detail, people: plan.people,
   budget: plan.budget ?? null, planned_total: totalOf(plan),
-  days: plan.days.map(d => ({ date: d.date, items: [...d.items].sort((a, b) => sortKey(a) - sortKey(b)).map(i => ({ id: i.id, title: i.title, category: i.category === 'booking' ? 'activity' : i.category === 'other' || !i.category ? 'none' : i.category, ...(i.accent ? { accent: i.accent } : {}), ...(i.start ? { start: i.start, start_date: i.startDate || d.date } : { part: i.part }), ...(i.end ? { end: i.end, end_date: i.endDate || i.startDate || d.date } : {}), ...(i.startZone ? { start_zone: i.startZone } : {}), ...(i.endZone ? { end_zone: i.endZone } : {}), ...(i.place ? { place: i.place } : {}), ...(i.address ? { address: i.address } : {}), ...(i.cost ? { cost: i.cost } : {}), ...(i.note ? { note: i.note } : {}), ...(i.activity?.reference ? { reference: i.activity.reference } : {}), ...(i.stay?.confirmation ? { confirmation: i.stay.confirmation } : {}), ...(i.stay?.room ? { room: i.stay.room } : {}), ...(i.food?.partySize ? { party_size: i.food.partySize } : {}), ...(i.food?.reservation ? { reservation: i.food.reservation } : {}), ...(i.transport?.from ? { transport_from: i.transport.from } : {}), ...(i.transport?.to ? { transport_to: i.transport.to } : {}), ...(i.transport?.operator ? { operator: i.transport.operator } : {}), ...(i.transport?.service ? { service: i.transport.service } : {}), ...(i.transport?.seat ? { seat: i.transport.seat } : {}), status: i.status })) })),
+  days: plan.days.map(d => ({ date: d.date, items: [...d.items].sort((a, b) => sortKey(a) - sortKey(b)).map(i => ({ id: i.id, title: i.title, category: i.category === 'booking' ? 'activity' : i.category === 'other' || !i.category ? 'none' : i.category, ...(i.accent ? { accent: i.accent } : {}), ...(i.start ? { start: i.start, start_date: i.startDate || d.date } : { part: i.part }), ...(i.end ? { end: i.end, end_date: i.endDate || i.startDate || d.date } : {}), ...(i.startZone ? { start_zone: i.startZone } : {}), ...(i.endZone ? { end_zone: i.endZone } : {}), ...(i.place ? { place: i.place } : {}), ...(i.address ? { address: i.address } : {}), ...(i.cost ? { cost: i.cost } : {}), ...(i.note ? { note: i.note } : {}), ...(ALERT_MINUTES.includes(i.alertMinutes) ? { alert_minutes: i.alertMinutes } : {}), ...(i.activity?.reference ? { reference: i.activity.reference } : {}), ...(i.stay?.confirmation ? { confirmation: i.stay.confirmation } : {}), ...(i.stay?.room ? { room: i.stay.room } : {}), ...(i.food?.partySize ? { party_size: i.food.partySize } : {}), ...(i.food?.reservation ? { reservation: i.food.reservation } : {}), ...(i.transport?.from ? { transport_from: i.transport.from } : {}), ...(i.transport?.to ? { transport_to: i.transport.to } : {}), ...(i.transport?.operator ? { operator: i.transport.operator } : {}), ...(i.transport?.service ? { service: i.transport.service } : {}), ...(i.transport?.seat ? { seat: i.transport.seat } : {}), status: i.status })) })),
   tasks: plan.tasks.map(t => ({ text: t.text, done: t.done })),
   fixed_costs: plan.costs.map(c => ({ label: c.label, amount: c.amount })),
-  ...(plan.routine ? { routine: { state: plan.routine.state, goals: plan.routine.goals, templates: plan.routine.templates } } : {}),
+  ...(plan.routine ? { routine: { state: plan.routine.state, goals: plan.routine.goals, templates: plan.routine.templates.map(describeTemplate) } } : {}),
 });
 
 async function runTool(name, a, env, user) {
@@ -1080,7 +1174,7 @@ async function runTool(name, a, env, user) {
       const schedule = ['fixed', 'flexible', 'pool'].includes(entry.schedule) ? entry.schedule : 'flexible';
       const days = schedule === 'pool' ? [] : [...new Set((Array.isArray(entry.days) ? entry.days : []).map(Number).filter(day => Number.isInteger(day) && day >= 0 && day <= 6))];
       const note = String(entry.note || '').trim().slice(0, 500);
-      return { id: randomId(8), title: String(entry.title || '').trim().slice(0, 120), ...(goalByTitle.get(String(entry.goal || '').toLowerCase()) ? { goalId: goalByTitle.get(String(entry.goal || '').toLowerCase()) } : {}), schedule, days, ...(schedule === 'fixed' && validTime(entry.start) ? { start: entry.start } : {}), duration: Math.min(180, Math.max(15, Math.round(+entry.duration || 45))), ...(note ? { note } : {}), order, active: true, effectiveFrom: a.week_start };
+      return { id: randomId(8), title: String(entry.title || '').trim().slice(0, 120), ...(goalByTitle.get(String(entry.goal || '').toLowerCase()) ? { goalId: goalByTitle.get(String(entry.goal || '').toLowerCase()) } : {}), schedule, days, ...(schedule === 'fixed' && validTime(entry.start) ? { start: entry.start } : {}), duration: Math.min(180, Math.max(15, Math.round(+entry.duration || 45))), ...(note ? { note } : {}), ...(ALERT_MINUTES.includes(+entry.alert_minutes) ? { alertMinutes: +entry.alert_minutes } : {}), order, active: true, effectiveFrom: a.week_start };
     }).filter(template => template.title && (template.schedule === 'pool' || template.days.length));
     if (!templates.length) throw new Error('Add at least one routine item with a day, or put it in the weekly pool.');
     const days = Array.from({ length: 7 }, (_, offset) => ({ date: new Date(start.getTime() + offset * DAY * 1000).toISOString().slice(0, 10), items: [] }));
@@ -1103,6 +1197,13 @@ async function runTool(name, a, env, user) {
   const plan = doc.plan;
 
   if (name === 'get_plan') return describe(plan);
+
+  if (name === 'calendar_link') {
+    if (roleOf(doc, user) !== 'owner') throw new Error('Only the plan owner can create its calendar link.');
+    const url = ensureCalendarToken(doc);
+    await putDoc(env, doc);
+    return { url: url.replace(/^https:/, 'webcal:'), feed_url: url };
+  }
 
   if (name === 'add_items') {
     if (!Array.isArray(a.items) || !a.items.length) throw new Error('Send at least one item.');
@@ -1198,6 +1299,11 @@ async function runTool(name, a, env, user) {
       template.start = a.start;
     }
     if (a.duration !== undefined) template.duration = Math.min(180, Math.max(15, Math.round(+a.duration || 15)));
+    if (a.alert_minutes !== undefined) {
+      if (a.alert_minutes === null || a.alert_minutes === '') delete template.alertMinutes;
+      else if (ALERT_MINUTES.includes(+a.alert_minutes)) template.alertMinutes = +a.alert_minutes;
+      else throw new Error('alert_minutes must be 0, 5, 10, 15, 30 or 60.');
+    }
 
     let updatedOccurrences = 0;
     for (const day of plan.days) for (const item of day.items) {
@@ -1206,6 +1312,7 @@ async function runTool(name, a, env, user) {
       if (a.note !== undefined) { if (template.note) item.note = template.note; else delete item.note; }
       if (a.start !== undefined) item.start = template.start;
       if (a.duration !== undefined) item.duration = template.duration;
+      if (a.alert_minutes !== undefined) { if (ALERT_MINUTES.includes(template.alertMinutes)) item.alertMinutes = template.alertMinutes; else delete item.alertMinutes; }
       updatedOccurrences++;
     }
     await savePlan(env, doc);
@@ -1238,4 +1345,4 @@ async function runTool(name, a, env, user) {
   throw new Error(`Unknown tool ${name}`);
 }
 
-export { extendRoutine, occurrenceFor, runTool };
+export { calendarFeed, calendarText, extendRoutine, occurrenceFor, runTool };
