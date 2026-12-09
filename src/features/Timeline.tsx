@@ -247,7 +247,7 @@ export function Timeline({ plan, day, onAdd }: { plan: Plan; day: Day; onAdd: ()
 
 const DropLine = () => <div className="pointer-events-none absolute inset-x-0 -top-px z-20 h-[3px] bg-accent" aria-hidden="true" />;
 
-/** Where the day begins. Every day starts somewhere: home, or the stay once the group has arrived. */
+/** Where the day begins: home, or the stay once the group has arrived. It heads the same centred path as the trails. */
 function OriginRow({ origin }: { origin: Origin | null }) {
   if (!origin) return (
     <div className="grid grid-cols-[64px_1fr] items-center border-y border-line py-3 sm:grid-cols-[76px_1fr]">
@@ -258,41 +258,42 @@ function OriginRow({ origin }: { origin: Origin | null }) {
       </div>
     </div>
   );
+  const Icon = origin.kind === 'home' ? Home : Bed;
   return (
-    <div className="grid grid-cols-[64px_1fr] items-center border-t border-line pt-4 sm:grid-cols-[76px_1fr]">
-      {origin.kind === 'home' ? <Home width={20} height={20} className="text-muted" aria-hidden="true" /> : <Bed width={20} height={20} className="text-muted" aria-hidden="true" />}
-      <div className="flex min-w-0 flex-col">
-        <span className="font-serif text-[20px] leading-tight font-bold tracking-[-0.01em]">{origin.kind === 'home' ? 'Leave home' : `Leave ${origin.name}`}</span>
-        {origin.kind === 'home' && origin.address && <span className="truncate text-[13px] text-muted">{origin.address}</span>}
+    <div className="grid grid-cols-[64px_1fr] sm:grid-cols-[76px_1fr]">
+      <span aria-hidden="true" />
+      <div className="flex min-w-0 flex-col items-center px-4 text-center">
+        <span className="inline-flex items-center gap-2 font-serif text-[18px] leading-tight font-bold tracking-[-0.01em]"><Icon width={18} height={18} className="shrink-0 text-muted" aria-hidden="true" />{origin.kind === 'home' ? 'Leave home' : `Leave ${origin.name}`}</span>
+        {origin.kind === 'home' && origin.address && <span className="mt-0.5 max-w-full truncate text-[12px] text-muted">{origin.address}</span>}
       </div>
     </div>
   );
 }
 
 /**
- * The line down the time rail between two things: first the travel, then whatever time is left.
- * Heights are capped, so a long gap reads as a gap without stretching the day.
+ * The path from one thing to the next, centred under the cards: a short line, what happens in between, a short line.
+ * Lines are a fixed length so every gap reads alike; the minutes are in the words. With nothing to say it is just a line.
  */
 function Trail({ mode, leg, gap = null, tight = false, next, leaveBy, fix, actions }: { mode: Travel; leg: number | null; gap?: number | null; tight?: boolean; next?: Item; leaveBy: string | null; fix?: { label: string; apply: () => void } | null; actions?: ReactNode }) {
   const Icon = TRAVEL_ICON[mode];
   const free = gap !== null ? gap - (leg ?? 0) : null;
-  if (leg === null && (gap === null || gap <= 0)) return <div className="h-4" />;
+  const words = leg !== null || (free !== null && free > 0);
+  const line = clsx('w-0 border-l-[1.5px]', tight ? 'border-bad' : 'border-edge');
   return (
     <div className="grid grid-cols-[64px_1fr] sm:grid-cols-[76px_1fr]" aria-label={next ? `Between this and ${next.title}` : undefined}>
-      <div className="flex flex-col items-start pl-[9px]" aria-hidden="true">
-        {leg !== null && <span className={clsx('w-0 min-h-11 flex-1 border-l-2', tight ? 'border-bad' : 'border-ink')} />}
-        {free !== null && free > 0 && <span className="w-0 min-h-9 flex-1 border-l-2 border-dotted border-ring" />}
-      </div>
-      <div className="flex flex-col justify-center gap-0.5 py-1.5 text-[13px]">
-        {leg !== null && <div className={clsx('flex min-h-9 flex-wrap items-center gap-x-2 gap-y-0.5', tight ? 'font-medium text-bad' : 'text-ink')}>
-          <Icon width={16} height={16} className="shrink-0" aria-hidden="true" />
-          <span className="num">{tight && gap !== null ? `${span(leg)} ${TRAVEL_WORD[mode]}, only ${gap > 0 ? span(gap) : 'no time'} between` : `${span(leg)} ${TRAVEL_WORD[mode]}${leaveBy ? ` · leave by ${leaveBy}` : ''}`}</span>
-          {fix && <button type="button" onClick={fix.apply} className="h-9 font-bold text-ink underline underline-offset-4">{fix.label}</button>}
+      <span aria-hidden="true" />
+      <div className="flex flex-col items-center px-4 text-center text-[13px]">
+        <span className={clsx(line, words ? 'h-4' : 'h-6')} aria-hidden="true" />
+        {words && <div className="flex flex-col items-center gap-0.5 py-1.5">
+          {leg !== null && <span className={clsx('num inline-flex items-center gap-1.5', tight ? 'font-semibold text-bad' : 'font-medium text-ink')}>
+            <Icon width={15} height={15} className="shrink-0" aria-hidden="true" />
+            {tight && gap !== null ? `${span(leg)} ${TRAVEL_WORD[mode]}, only ${gap > 0 ? span(gap) : 'no time'} between` : `${span(leg)} ${TRAVEL_WORD[mode]}${leaveBy ? ` · leave by ${leaveBy}` : ''}`}
+          </span>}
+          {free !== null && free > 0 && <span className="num text-muted">{span(free)} free</span>}
+          {fix && <button type="button" onClick={fix.apply} className="-my-1 min-h-11 font-bold text-ink underline underline-offset-4">{fix.label}</button>}
+          {actions && <div className="-my-1 flex flex-wrap justify-center gap-x-5">{actions}</div>}
         </div>}
-        {free !== null && free > 0 && <div className="flex min-h-9 flex-wrap items-center gap-x-4 text-muted">
-          <span className="num">{span(free)} free</span>
-          {actions}
-        </div>}
+        {words && <span className={clsx(line, 'h-4')} aria-hidden="true" />}
       </div>
     </div>
   );
