@@ -12,9 +12,11 @@ export interface Picked { name: string; detail: string; address?: string; lat?: 
  * They can pick one, which also brings its address and map position, or keep what they typed.
  * Signed out, or before Google Maps is set up, it is an ordinary text field.
  */
-export function PlaceField({ label, value, onText, onPick, near, placeholder, hint, autoFocus }: {
+export function PlaceField({ label, value, onText, onPick, near, placeholder, hint, autoFocus, hideLabel }: {
   label: string; value: string; onText: (text: string) => void; onPick: (place: Picked) => void;
   near?: { lat: number; lng: number }; placeholder?: string; hint?: string; autoFocus?: boolean;
+  /** For icon rows, where the placeholder and icon already say what the field is. */
+  hideLabel?: boolean;
 }) {
   const session = useAtomValue(sessionAtom);
   const { places } = useAtomValue(featuresAtom);
@@ -53,7 +55,7 @@ export function PlaceField({ label, value, onText, onPick, near, placeholder, hi
   return (
     <div className="relative flex flex-col gap-1.5">
       <label className="flex flex-col gap-1.5">
-        <span className="text-sm font-semibold">{label}</span>
+        <span className={hideLabel ? 'sr-only' : 'text-sm font-semibold'}>{label}</span>
         <input
           value={value} placeholder={placeholder} autoFocus={autoFocus} autoComplete="off" enterKeyHint="done"
           role={live ? 'combobox' : undefined} aria-expanded={live ? showing : undefined} aria-controls={live ? listId : undefined} aria-autocomplete={live ? 'list' : undefined}
@@ -72,7 +74,7 @@ export function PlaceField({ label, value, onText, onPick, near, placeholder, hi
         />
       </label>
       {showing && (
-        <ul id={listId} role="listbox" aria-label={`${label} suggestions`} className="absolute inset-x-0 top-[78px] z-20 animate-fade overflow-hidden rounded-xl border border-line bg-surface shadow-xl">
+        <ul id={listId} role="listbox" aria-label={`${label} suggestions`} className={`absolute inset-x-0 ${hideLabel ? 'top-[52px]' : 'top-[78px]'} z-20 animate-fade overflow-hidden rounded-xl border border-line bg-surface shadow-xl`}>
           {matches.map((m, n) => (
             <li key={m.id} id={`${listId}-${n}`} role="option" aria-selected={n === active} className={n === active ? 'bg-tint' : undefined}>
               {/* Pointer down covers touch and mouse, keeping focus until the pick registers. */}

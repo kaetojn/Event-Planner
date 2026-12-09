@@ -22,7 +22,7 @@ Plan A keeps the note's simplicity and does that work for them. It also turns re
 
 The jobs, in priority order:
 
-1. **Lay out the days.** A timeline per day at the level of detail the planner wants.
+1. **Lay out the days.** A timeline per day, from leaving home to the last thing, with the travel between.
 2. **Fill the gaps well.** Suggestions that fit the person, the place and the open time.
 3. **Keep the day on track.** Check things off, skip things, and see what is next.
 4. **Know the cost.** A running total against a budget.
@@ -32,10 +32,14 @@ The jobs, in priority order:
 ## What a plan is
 
 - **Kinds:** weekend away, trip, birthday, wedding, routine, or any other event.
-- **Three levels of detail,** chosen per plan and mixable per item: by the half hour, only the fixed points, or morning, afternoon and evening.
-- **Items** have a time or a part of the day, and optionally an end, a place, a cost and a note. An item is to do, done or skipped.
-- **Four modes,** one on screen at a time: Timeline, Checklist, Budget, Map. Timeline is the default. Map is secondary and is never the first thing shown.
-- **Still to come inside a plan:** bookings (flights and stays), a list of options per place to pull from, and travel time between stops.
+- **Every item has a start and an end time,** and optionally a place, a cost and a note. A new item starts when the one before it ends, plus travel once its place is known, and runs an hour. An item is to do, done or skipped.
+- **Each day starts somewhere:** home, or the stay on the days after arriving. The first leg of the day and the map route start there.
+- **Overlaps cannot be saved.** Stays are the exception, since they run underneath the day. Travel that does not fit a gap is shown, not blocked.
+- **Reordering re-times the day.** Dragging an item closes up the moved stretch and keeps each item's length. Flights, stays and anything marked Fixed time keep their times.
+- **The To do list** holds preparation, not the day's activities. It can be built from the plan (bookings to make, flights to check in for), with AI suggestions on top that the planner reviews first.
+- **Four modes,** one on screen at a time: Timeline, To do, Budget, Map. Timeline is the default. Map is secondary and is never the first thing shown.
+- **Budget** is one total for the plan. There is no fixed headcount; a reservation keeps its own party size.
+- **Still to come inside a plan:** a list of options per place to pull from, and dragging items between days.
 
 ## What a routine is
 
@@ -69,7 +73,7 @@ Plain, warm and brief, in the second person. Sentence case. Say what will happen
 ## Principles
 
 1. **One job per screen.** Modes exist so that nothing competes with the timeline.
-2. **As quick as a note.** Adding an item takes a title and a time. Everything else is optional.
-3. **Do the arithmetic.** Gaps, overlaps, totals and what is left are worked out and shown, never left to the planner.
+2. **As quick as a note.** Adding an item takes a title; the time is already filled in. Everything else is there without saying it is optional.
+3. **Do the arithmetic.** Gaps, travel, totals and what is left are worked out and shown, and overlaps are refused, never left to the planner.
 4. **Satisfying to finish.** Completing something should feel good under the thumb.
 5. **Never invent facts.** No made-up places, times, prices or reviews.

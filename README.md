@@ -15,17 +15,19 @@ Nothing personal lives in this repository. Plans are stored in the Worker's KV n
 
 ## What it does
 
-- A five-question start for every plan.
-- Timeline by day, with the time between items worked out, open time called out and overlaps flagged.
+- A four-question start for every plan.
+- Timeline by day that starts from home (or the stay once you have arrived), with a trail of travel and free time between items. Overlapping times cannot be saved.
+- Drag an item to reorder the day and the times adjust; flights, stays and items marked Fixed time stay put. Tap a time to change just the time.
 - Tap or swipe right to complete an item; swipe left to skip it.
-- Checklist with a starter list for each kind of plan, and a budget from fixed costs plus costs on the timeline.
+- A To do list for preparation, built from the plan or from a starter list, and a budget from fixed costs plus costs on the timeline.
+- With `ANTHROPIC_API_KEY` set, the To do list can also suggest prep tasks to review and add.
 - With an account: plans sync between devices, a view-only link needs no account to open, and people invited by email can edit.
 - With `ANTHROPIC_API_KEY` set: suggestions for open time, a whole day, or anything the person describes.
 - With `GOOGLE_MAPS_KEY` set: place search, travel time between stops with a leave-by time, and suggestions chosen only from real places.
 - Send a plan as text, a PDF or an image.
 - The Claude connector at `/mcp` lets Claude read the profile and build plans from a chat. Its sign-in page can also create a Plan A account, so someone can start from Claude without visiting the app first.
 
-Still to come: a map drawn inside the app, bookings, an options list per place, the dream list, password reset and a bot check on sign-up.
+Still to come: a map drawn inside the app, dragging items between days, an options list per place, the dream list, password reset and a bot check on sign-up.
 
 ## Worker setup
 

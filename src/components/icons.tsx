@@ -33,3 +33,9 @@ export function CategoryIcon({ category = 'none', ...p }: P & { category?: ItemC
   if (category === 'transport') return <Ticket {...p} />;
   return <Pin {...p} />;
 }
+export const Dollar = (p: P) => <Svg {...p}><path d="M12 3v18M16.5 7.5c-.8-1.2-2.4-2-4.5-2-2.5 0-4 1.3-4 3s1.5 2.6 4 3.1 4 1.4 4 3.2-1.6 3.2-4 3.2c-2.2 0-3.8-.9-4.6-2.2" /></Svg>;
+export const Note = (p: P) => <Svg {...p}><path d="M5 4h14v11l-5 5H5V4zM14 20v-5h5M8.5 9h7M8.5 12.5h4" /></Svg>;
+export const Lock = (p: P) => <Svg {...p}><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 017 0v3" /></Svg>;
+export const Walk = (p: P) => <Svg {...p}><circle cx="13" cy="4.5" r="1.5" /><path d="M10 21l2-6 3 3v3M8 12l2-4 4 1 2 3M12 15l-1-6" /></Svg>;
+export const Train = (p: P) => <Svg {...p}><path d="M7 3h10a2 2 0 012 2v9a3 3 0 01-3 3H8a3 3 0 01-3-3V5a2 2 0 012-2zM5 10h14M8 21l2-4m6 4l-2-4M8.5 13.5h.01M15.5 13.5h.01" /></Svg>;
+export const Home = (p: P) => <Svg {...p}><path d="M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-5h4v5" /></Svg>;

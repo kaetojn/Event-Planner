@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { api, ApiError } from './api';
 import { daysBetween } from './time';
 import { ensureRoutineWeek, weekStartFor } from './routines';
+import { migratePartTimes } from './schedule';
 import { normalizeItemCategory, type Access, type Features, type Item, type Plan, type Profile, type RoutineSchedule, type RoutineScope, type RoutineTemplate, type Session, type Theme } from './types';
 
 // Everything is kept on the device first, so the app opens instantly and works offline.
@@ -25,7 +26,10 @@ export const lastSyncAtom = atom<string | null>(null);
 const store = getDefaultStore();
 const token = () => store.get(sessionAtom)?.token;
 
+/** Category names and clock times are brought up to date together, so every caller gets both. */
 const normalizePlanCategories = (plan: Plan): Plan => {
+  const timed = migratePartTimes(plan);
+  if (timed !== plan) return normalizePlanCategories({ ...timed, updatedAt: new Date().toISOString() });
   let changed = false;
   const days = plan.days.map(day => ({
     ...day,
@@ -39,7 +43,7 @@ const normalizePlanCategories = (plan: Plan): Plan => {
   return changed ? { ...plan, days, updatedAt: new Date().toISOString() } : plan;
 };
 
-/** Idempotent migration for plans saved before None replaced Booking and Other. */
+/** Idempotent migration for plans saved before None replaced Booking and Other, or with parts of the day instead of times. */
 export function migrateItemCategories() {
   store.set(plansAtom, plans => plans.map(normalizePlanCategories));
 }

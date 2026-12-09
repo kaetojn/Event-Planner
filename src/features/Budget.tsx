@@ -30,7 +30,6 @@ export function Budget({ plan }: { plan: Plan }) {
             <div className="num text-[13px] text-muted">{money(total)} planned of {money(plan.budget!)}</div>
           </>
         )}
-        {plan.people > 1 && total > 0 && <div className="num text-[13px] text-muted">{money(Math.round(total / plan.people))} each for {plan.people} people</div>}
       </div>
 
       <Field label="Budget in dollars" type="number" inputMode="decimal" min={0} value={plan.budget ?? ''} placeholder="No budget set"

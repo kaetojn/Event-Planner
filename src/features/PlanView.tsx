@@ -16,7 +16,7 @@ import { ShareSheet } from './ShareSheet';
 import { ItemSheet, Timeline } from './Timeline';
 
 type Mode = 'timeline' | 'checklist' | 'budget' | 'map';
-const MODES: { id: Mode; label: string }[] = [{ id: 'timeline', label: 'Timeline' }, { id: 'checklist', label: 'Checklist' }, { id: 'budget', label: 'Budget' }, { id: 'map', label: 'Map' }];
+const MODES: { id: Mode; label: string }[] = [{ id: 'timeline', label: 'Timeline' }, { id: 'checklist', label: 'To do' }, { id: 'budget', label: 'Budget' }, { id: 'map', label: 'Map' }];
 
 /** One plan. It shows a single mode at a time so the screen never carries more than one job. */
 export function PlanView({ id }: { id: string }) {

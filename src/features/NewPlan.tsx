@@ -5,9 +5,9 @@ import { Button, Choice, Eyebrow, Field, IconButton, Page } from '@/components/u
 import { addPlan, go } from '@/lib/store';
 import { starterTasks } from '@/lib/templates';
 import { daysBetween, today, uid } from '@/lib/time';
-import { DETAILS, KINDS, type Detail, type Kind, type Plan } from '@/lib/types';
+import { KINDS, type Kind, type Plan } from '@/lib/types';
 
-const STEPS = 5;
+const STEPS = 4;
 
 /** The questionnaire that starts every plan: one question per screen. */
 export function NewPlan() {
@@ -18,8 +18,6 @@ export function NewPlan() {
   const [spot, setSpot] = useState<{ area?: string; at?: { lat: number; lng: number } }>({});
   const [start, setStart] = useState(today());
   const [end, setEnd] = useState(today());
-  const [detail, setDetail] = useState<Detail>('half');
-  const [people, setPeople] = useState(2);
   const [budget, setBudget] = useState('');
   const [title, setTitle] = useState('');
 
@@ -30,7 +28,7 @@ export function NewPlan() {
   const finish = () => {
     const now = new Date().toISOString();
     const plan: Plan = {
-      id: uid(), title: title.trim() || suggested || kindLabel, kind, destination: destination.trim(), ...spot, detail, people,
+      id: uid(), title: title.trim() || suggested || kindLabel, kind, destination: destination.trim(), ...spot, detail: 'half', people: 1,
       budget: +budget > 0 ? +budget : undefined, days: daysBetween(start, end), tasks: starterTasks(kind), costs: [], createdAt: now, updatedAt: now,
     };
     addPlan(plan);
@@ -41,7 +39,7 @@ export function NewPlan() {
     <Page className="gap-8">
       <header className="flex items-center gap-4">
         <IconButton label={step === 1 ? 'Back to planning choices' : 'Previous question'} onClick={() => (step === 1 ? go('/new') : setStep(step - 1))} className="-ml-3"><Back /></IconButton>
-        <div role="img" aria-label={`Question ${step} of ${STEPS}`} className="grid flex-1 grid-cols-5 gap-1.5">
+        <div role="img" aria-label={`Question ${step} of ${STEPS}`} className="grid flex-1 grid-cols-4 gap-1.5">
           {Array.from({ length: STEPS }, (_, i) => <span key={i} className={`h-1 rounded-full transition-colors ${i < step ? 'bg-accent' : 'bg-edge'}`} />)}
         </div>
         <div className="num text-[13px] font-medium text-muted">{step} of {STEPS}</div>
@@ -65,24 +63,10 @@ export function NewPlan() {
           </div>
         </>)}
         {step === 3 && (<>
-          <Question eyebrow={kindLabel} title={<>How tightly do you like to <em>plan</em> a day?</>} note="This sets how new items are added. Any item can still have an exact time or just a part of the day." />
-          <div className="flex flex-col gap-3">{DETAILS.map(d => <Choice key={d.id} selected={detail === d.id} title={d.label} hint={d.hint} onClick={() => setDetail(d.id)} />)}</div>
+          <Question eyebrow={kindLabel} title={<>Is there a <em>budget</em>?</>} note="Optional. With one, the plan shows what is left as costs are added." />
+          <Field label="Budget in dollars" type="number" inputMode="decimal" min={0} value={budget} onChange={e => setBudget(e.target.value)} placeholder="Leave empty to skip" />
         </>)}
         {step === 4 && (<>
-          <Question eyebrow={kindLabel} title={<>Who is it for, and what is the <em>budget</em>?</>} note="The budget is optional. With one, the plan shows what is left as costs are added." />
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <span className="text-sm font-semibold">People</span>
-              <div className="flex h-12 items-center justify-between rounded-xl border border-edge bg-surface px-1">
-                <IconButton label="One fewer person" disabled={people <= 1} onClick={() => setPeople(people - 1)} className="text-xl disabled:opacity-40">−</IconButton>
-                <span className="num text-[17px] font-semibold">{people}</span>
-                <IconButton label="One more person" onClick={() => setPeople(people + 1)} className="text-xl">+</IconButton>
-              </div>
-            </div>
-            <Field label="Budget in dollars" type="number" inputMode="decimal" min={0} value={budget} onChange={e => setBudget(e.target.value)} placeholder="Leave empty to skip" />
-          </div>
-        </>)}
-        {step === 5 && (<>
           <Question eyebrow={kindLabel} title={<>What shall we <em>call</em> it?</>} note="This is the name at the top of the plan and on anything you share." />
           <Field label="Name" value={title} onChange={e => setTitle(e.target.value)} placeholder={suggested || kindLabel} autoFocus />
         </>)}
