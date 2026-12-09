@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test worker/worker.test.js src/components/RoutineNote.test.js",
+    "test": "node --test worker/worker.test.js src/components/RoutineNote.test.js src/lib/schedule.test.js",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

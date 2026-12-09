@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import worker, { calendarText, runTool } from './worker.js';
+import worker, { calendarText, runTool, suggestTasks } from './worker.js';
 
 class MemoryDB {
   #values = new Map();
@@ -225,4 +225,12 @@ test('non-routine plans still reject items outside their date range', async () =
     runTool('add_items', { plan_id: created.created.id, items: [{ date: '2026-12-11', title: 'Party', part: 'evening' }] }, env, user),
     /2026-12-11 is not a day in this plan/,
   );
+});
+
+test('checklist suggestions drop tasks already on the list and anything that is not text', async () => {
+  const plan = { title: 'Lake weekend', kind: 'weekend', destination: 'Muskoka', days: [{ date: '2026-12-12', items: [{ title: 'Canoe', start: '10:00', status: 'todo' }] }], tasks: [{ text: 'Pack' }] };
+  let sent = '';
+  const tasks = await suggestTasks({}, plan, async (_env, _system, prompt) => { sent = prompt; return ['pack', 'Bring a dry bag', 42, 'Bring a dry bag', '']; });
+  assert.deepEqual(tasks, ['Bring a dry bag']);
+  assert.match(sent, /Canoe/);
 });

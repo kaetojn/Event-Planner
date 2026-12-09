@@ -100,7 +100,7 @@ export function Home() {
       ) : routines.length === 0 ? (
         <section className="flex flex-col gap-3 border-t border-line pt-6">
           <Eyebrow>Nothing planned yet</Eyebrow>
-          <p className="text-[15px] leading-relaxed text-muted">A plan holds a timeline for each day, a checklist and a budget. Answer five short questions to start one, or open a sample to look around first.</p>
+          <p className="text-[15px] leading-relaxed text-muted">A plan holds a timeline for each day, a to-do list and a budget. Answer four short questions to start one, or open a sample to look around first.</p>
           <Button className="self-start" onClick={() => { const p = samplePlan(); addPlan(p); go(`/plan/${p.id}`); }}>Open a sample weekend</Button>
         </section>
       ) : null}

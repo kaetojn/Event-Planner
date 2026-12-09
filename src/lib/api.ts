@@ -38,5 +38,6 @@ export const api = {
   places: (token: string, q: string, near: string) => post<{ places: FoundPlace[] }>('/places', { q, near }, token),
   route: (token: string, points: { lat: number; lng: number }[], mode: Travel, departureTime?: string) => post<{ legs: ({ mins: number; km: number } | null)[] }>('/route', { points, mode, departureTime }, token),
   suggest: (token: string, body: { planId: string; date: string; from: string; to: string; wish?: string }) => post<{ suggestions: Suggestion[]; grounded: boolean }>('/suggest', body, token),
+  suggestTasks: (token: string, planId: string) => post<{ tasks: string[] }>('/checklist/suggest', { planId }, token),
   routineDraft: (token: string, body: RoutineDraftInput) => post<{ draft: RoutineDraft }>('/routine/draft', body, token),
 };

@@ -1,8 +1,9 @@
 import { useAtomValue } from 'jotai';
-import { Arrow } from '@/components/icons';
+import { Arrow, Bed, Home } from '@/components/icons';
 import { Eyebrow, Segmented } from '@/components/ui';
 import { TRAVEL_WORD, useLegs } from '@/lib/legs';
-import { featuresAtom, sessionAtom, updatePlan } from '@/lib/store';
+import { featuresAtom, profileAtom, sessionAtom, updatePlan } from '@/lib/store';
+import { dayDestination, dayOrigin, type Origin } from '@/lib/schedule';
 import { clock, longDay, ordered, span } from '@/lib/time';
 import { PARTS, type Day, type Plan, type Travel } from '@/lib/types';
 
@@ -13,13 +14,19 @@ import { PARTS, type Day, type Plan, type Travel } from '@/lib/types';
 export function MapMode({ plan, day }: { plan: Plan; day: Day }) {
   const session = useAtomValue(sessionAtom);
   const { places } = useAtomValue(featuresAtom);
+  const profile = useAtomValue(profileAtom);
   const mode = plan.travel ?? 'drive';
+  // Routes start where the day starts, so the first leg is real; on the last day of a trip they end at home.
+  const origin = dayOrigin(plan, day.date, profile);
+  const destination = dayDestination(plan, day.date, profile);
   const stops = ordered(day.items).filter(i => i.place && i.status !== 'skipped');
   const legOf = useLegs(stops, mode);
   const q = (i: { place?: string; address?: string }) => encodeURIComponent(i.address ? `${i.place}, ${i.address}` : plan.destination && !i.place!.includes(',') ? `${i.place}, ${[plan.destination, plan.area].filter(Boolean).join(', ')}` : i.place!);
   const how = { drive: 'driving', walk: 'walking', transit: 'transit' }[mode];
-  const route = stops.length > 1
-    ? `https://www.google.com/maps/dir/?api=1&travelmode=${how}&origin=${q(stops[0])}&destination=${q(stops[stops.length - 1])}${stops.length > 2 ? `&waypoints=${stops.slice(1, -1).map(q).join('%7C')}` : ''}`
+  const point = (o: Origin) => encodeURIComponent(typeof o.lat === 'number' && typeof o.lng === 'number' ? `${o.lat},${o.lng}` : o.address ?? o.name);
+  const ends = [...(origin ? [point(origin)] : []), ...stops.map(q), ...(destination ? [point(destination)] : [])];
+  const route = ends.length > 1
+    ? `https://www.google.com/maps/dir/?api=1&travelmode=${how}&origin=${ends[0]}&destination=${ends[ends.length - 1]}${ends.length > 2 ? `&waypoints=${ends.slice(1, -1).join('%7C')}` : ''}`
     : stops.length === 1 ? `https://www.google.com/maps/search/?api=1&query=${q(stops[0])}` : null;
   const missing = day.items.filter(i => !i.place).length;
 
@@ -35,6 +42,10 @@ export function MapMode({ plan, day }: { plan: Plan; day: Day }) {
       )}
       {stops.length > 0 && (
         <ol className="flex flex-col border-b border-line">
+          {origin && <li className="flex min-h-[60px] items-center gap-4 border-t border-line py-2.5">
+            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[3px] border border-ink" aria-label="Start">{origin.kind === 'home' ? <Home width={17} height={17} /> : <Bed width={17} height={17} />}</span>
+            <span className="flex flex-1 flex-col"><span className="text-[15px] font-semibold">{origin.kind === 'home' ? 'Home' : origin.name}</span>{origin.address && <span className="truncate text-[13px] text-muted">{origin.address}</span>}</span>
+          </li>}
           {stops.map((s, n) => {
             const leg = n > 0 ? legOf(stops[n - 1], s) : null;
             return (
@@ -50,6 +61,7 @@ export function MapMode({ plan, day }: { plan: Plan; day: Day }) {
           })}
         </ol>
       )}
+      {!origin && stops.length > 0 && <p className="text-[13px] text-muted">Add your home address in Profile and the route will start there.</p>}
       {route && <a href={route} target="_blank" rel="noreferrer" className="inline-flex h-[52px] items-center justify-center gap-2 rounded-full bg-accent px-6 text-[15px] font-semibold text-on-accent transition hover:-translate-y-px hover:brightness-95 active:translate-y-0">Open {stops.length > 1 ? 'the route' : 'it'} in Google Maps <Arrow width={18} height={18} /></a>}
     </section>
   );

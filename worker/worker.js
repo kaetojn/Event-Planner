@@ -435,6 +435,13 @@ async function route(request, env, path) {
     return ok(await suggest(env, doc.plan, user.profile || {}, body));
   }
 
+  if (path === '/checklist/suggest') {
+    const body = await readJson(request);
+    const doc = await openPlan(env, user, body.planId);
+    await limit(env, `ai:${user.id}:${stamp().slice(0, 10)}`, +env.AI_DAILY_LIMIT || 30, DAY, 'You have reached today\'s limit for suggestions. It resets tomorrow.');
+    return ok({ tasks: await suggestTasks(env, doc.plan) });
+  }
+
   if (path === '/routine/draft') {
     const body = await readJson(request);
     await limit(env, `ai:${user.id}:${stamp().slice(0, 10)}`, +env.AI_DAILY_LIMIT || 30, DAY, 'You have reached today\'s limit for planning. It resets tomorrow.');
@@ -610,7 +617,7 @@ ${grounded ? 'Choose only from the numbered places. Never invent a place.' : 'Su
 Respect the person's pace, spending style and things to avoid. Do not repeat anything already on the day. Use sentence case and no exclamation marks.`;
 
   const already = day.items.filter(i => i.status !== 'skipped').map(i => `${i.start || i.part || ''} ${i.title}${i.place ? ` at ${i.place}` : ''}`.trim());
-  const prompt = `Plan: ${plan.title} (${plan.kind}) in ${where}, for ${plan.people} ${plan.people === 1 ? 'person' : 'people'}.
+  const prompt = `Plan: ${plan.title} (${plan.kind}) in ${where}${plan.people > 1 ? `, for ${plan.people} people` : ''}.
 Date: ${date}. Open window: ${from} to ${to}.
 ${ask ? `They asked for: ${ask}\n` : ''}Already on this day: ${already.length ? already.join('; ') : 'nothing'}.
 About them: interests: ${(profile.interests || []).join(', ') || 'not given'}; pace: ${profile.pace || 'balanced'}; spending: ${profile.spend || 'mid'}; avoid: ${profile.avoid || 'nothing listed'}.
@@ -631,6 +638,26 @@ ${plan.budget ? `Whole-plan budget: $${plan.budget}.\n` : ''}${grounded ? `Place
     };
   }).filter(Boolean).slice(0, count);
   return { suggestions, grounded };
+}
+
+/** Prep tasks for a plan, from what is on it. The planner reviews them before any are added. */
+export async function suggestTasks(env, plan, ask = askClaude) {
+  const items = (plan.days || []).flatMap(d => (d.items || []).filter(i => i.status !== 'skipped').map(i => `${d.date} ${i.start || ''} ${i.title}${i.place ? ` at ${i.place}` : ''}`.trim())).slice(0, 60);
+  const have = (plan.tasks || []).map(t => String(t.text || '').trim()).filter(Boolean);
+  const system = `You help a careful planner get ready for a plan. Reply with a JSON array of strings only, no other text.
+Each string is one short prep task in sentence case, starting with a verb, such as "Pack chargers" or "Print the museum tickets".
+Suggest up to 8 tasks that this plan actually needs and that are not already on the list. Do not invent bookings, prices, times or facts. No exclamation marks.`;
+  const prompt = `Plan: ${plan.title} (${plan.kind})${plan.destination ? ` in ${plan.destination}` : ''}, ${(plan.days || []).length} day(s).
+On the plan: ${items.length ? items.join('; ') : 'nothing yet'}.
+Already on the list: ${have.length ? have.join('; ') : 'nothing'}.`;
+  const raw = await ask(env, system, prompt);
+  const seen = new Set(have.map(t => t.toLowerCase()));
+  return (Array.isArray(raw) ? raw : []).filter(t => typeof t === 'string').map(t => t.trim().slice(0, 120)).filter(t => {
+    const key = t.toLowerCase();
+    if (!t || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).slice(0, 8);
 }
 
 async function draftRoutine(env, body) {

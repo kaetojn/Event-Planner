@@ -22,7 +22,7 @@ export interface Suggestion { title: string; start: string; end?: string; place?
 export interface Item {
   id: string;
   title: string;
-  /** "HH:MM" in 24-hour time. An item has a start time or a part of the day, not both. */
+  /** "HH:MM" in 24-hour time. Every item has one; `part` survives only in data saved before that. */
   start?: string;
   end?: string;
   /** Date ranges are optional for older items; the containing day remains the start date. */
@@ -44,6 +44,8 @@ export interface Item {
   note?: string;
   alertMinutes?: AlertMinutes;
   cost?: number;
+  /** Keeps its time when the day is reordered. Flights and stays are always treated as fixed. */
+  fixed?: boolean;
   status: Status;
   flight?: {
     airline?: string;
