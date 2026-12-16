@@ -1,4 +1,5 @@
 import clsx from 'clsx';
+import { isNative } from '../lib/platform';
 import { useAtom, useAtomValue } from 'jotai';
 import { useState, type ReactNode } from 'react';
 import { Back, Plus, Refresh } from '@/components/icons';
@@ -77,6 +78,8 @@ function AppRefresh({ divided = true }: { divided?: boolean }) {
     url.searchParams.set('refresh', Date.now().toString());
     location.replace(url.toString());
   };
+  // The app ships its own copy of the code, so a reload cannot fetch a newer version.
+  if (isNative) return null;
   return <section className={clsx('flex flex-col gap-3', divided && 'border-t border-line pt-7')}>
     <Eyebrow>App</Eyebrow>
     <p className="text-[15px] leading-relaxed text-muted">Load the newest version of Plan A. {session ? 'Your plans are synced first.' : 'Plans saved on this device stay here.'}</p>

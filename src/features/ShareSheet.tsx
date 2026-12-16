@@ -1,4 +1,5 @@
 import { useAtomValue } from 'jotai';
+import { webBase } from '../lib/platform';
 import { useState } from 'react';
 import { Cross } from '@/components/icons';
 import { Button, Eyebrow, IconButton, Sheet } from '@/components/ui';
@@ -19,7 +20,7 @@ export function ShareSheet({ plan, onClose }: { plan: Plan; onClose: () => void 
   const [email, setEmail] = useState('');
   const [invited, setInvited] = useState('');
   const owner = !!session && (!access || access.role === 'owner');
-  const link = access?.view ? `${location.origin}${location.pathname}#/view/${access.view}` : '';
+  const link = access?.view ? `${webBase()}#/view/${access.view}` : '';
 
   const run = async (work: () => Promise<void>) => {
     setBusy(true); setError('');

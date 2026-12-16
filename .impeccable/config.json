@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "lato",
+        "createdAt": "2026-12-16T14:06:35.296Z",
+        "reason": "design system: DESIGN.md:118 names Lato as the body and label face; the flagged file is a generated copy of the web build"
+      }
+    ]
+  }
+}

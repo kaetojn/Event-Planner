@@ -7,16 +7,26 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "mobile:sync": "vite build && cap sync",
+    "mobile:ios": "vite build && cap sync ios && cap open ios",
+    "mobile:android": "vite build && cap sync android && cap open android",
     "test": "node --test worker/worker.test.js src/components/RoutineNote.test.js src/lib/schedule.test.js",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@capacitor/core": "^9.2.0",
+    "@fontsource/finlandica": "^5.3.1",
+    "@fontsource/lato": "^5.3.1",
     "clsx": "2.1.1",
     "jotai": "2.20.2",
     "react": "19.2.8",
     "react-dom": "19.2.8"
   },
   "devDependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^9.2.0",
+    "@capacitor/ios": "^9.2.0",
     "@tailwindcss/vite": "4.3.3",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",

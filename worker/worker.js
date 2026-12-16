@@ -15,7 +15,8 @@
 //   AI_DAILY_LIMIT     optional. Suggestion requests a day for each account (default 30).
 // Binding: a KV namespace with the variable name DB (set in wrangler.toml).
 
-const ALLOWED_ORIGINS = ['https://kaetojn.github.io', 'http://localhost:5173'];
+// capacitor://localhost is the iOS app and https://localhost the Android app.
+const ALLOWED_ORIGINS = ['https://kaetojn.github.io', 'http://localhost:5173', 'capacitor://localhost', 'https://localhost'];
 const WORKER_ORIGIN = 'https://plan-a.kaetojn.workers.dev';
 const MODEL = 'claude-sonnet-5-5';
 const DAY = 86400;
