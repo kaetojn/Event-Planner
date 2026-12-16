@@ -5,7 +5,7 @@ import { Cross } from '@/components/icons';
 import { Button, Check, IconButton, Sheet } from '@/components/ui';
 import { api } from '@/lib/api';
 import { tasksFromPlan } from '@/lib/checklist';
-import { featuresAtom, sessionAtom, updatePlan } from '@/lib/store';
+import { featuresAtom, sessionAtom, updatePlan, withAiConsent } from '@/lib/store';
 import { starterTasks } from '@/lib/templates';
 import { uid } from '@/lib/time';
 import type { Plan } from '@/lib/types';
@@ -55,7 +55,7 @@ export function Checklist({ plan }: { plan: Plan }) {
 
       <div className="flex flex-wrap gap-2">
         <Button variant="soft" onClick={build}>Build from the plan</Button>
-        {session && features.ai && <Button disabled={asking} onClick={() => void askMore()}>{asking ? 'Thinking…' : 'Suggest more'}</Button>}
+        {session && features.ai && <Button disabled={asking} onClick={() => withAiConsent(() => void askMore())}>{asking ? 'Thinking…' : 'Suggest more'}</Button>}
         {!plan.tasks.length && <Button variant="ghost" onClick={() => set(starterTasks(plan.kind))}>Start with the usual list</Button>}
       </div>
       {note && <p className="-mt-2 text-[13px] text-muted" role="status">{note}</p>}

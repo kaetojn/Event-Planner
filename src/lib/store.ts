@@ -23,6 +23,20 @@ const savedAtom = atomWithStorage<Record<string, string>>('plan-a:saved', {}, un
 export const syncAtom = atom<'idle' | 'saving' | 'offline'>('idle');
 export const lastSyncAtom = atom<string | null>(null);
 
+/**
+ * Whether this person agreed to send plan details to Claude, Anthropic's AI, for suggestions. Asked once per device,
+ * before the first suggestion, and can be turned off in the profile.
+ */
+export const aiConsentAtom = atomWithStorage<boolean>('plan-a:ai-consent', false, undefined, keep);
+/** A suggestion waiting for an answer to the consent question. */
+export const aiAskAtom = atom<{ run: () => void; decline?: () => void } | null>(null);
+
+/** Runs something that sends data to Claude, asking first if this person has not agreed yet. */
+export function withAiConsent(run: () => void, decline?: () => void) {
+  if (store.get(aiConsentAtom)) run();
+  else store.set(aiAskAtom, { run, decline });
+}
+
 const store = getDefaultStore();
 const token = () => store.get(sessionAtom)?.token;
 
@@ -283,6 +297,19 @@ export async function signOut() {
   await push();
   await pushProfile();
   if (store.get(syncAtom) === 'offline' || store.get(profileSyncAtom) === 'offline') throw new Error('Your latest changes could not sync. Check your connection and try signing out again.');
+  forgetAccount();
+}
+
+/** Deletes the account and everything in it, then takes it off this device. */
+export async function deleteAccount(password: string) {
+  const session = store.get(sessionAtom);
+  if (!session) return;
+  await api.deleteAccount(session.token, password);
+  forgetAccount();
+}
+
+/** Takes the account, its plans and its profile off this device. */
+function forgetAccount() {
   store.set(sessionAtom, null);
   store.set(plansAtom, []);
   store.set(profileAtom, blank);

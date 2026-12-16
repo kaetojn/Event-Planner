@@ -1,5 +1,6 @@
 import { useAtomValue } from 'jotai';
 import { useEffect } from 'react';
+import { AiConsent } from './components/AiConsent';
 import { Home } from './features/Home';
 import { NewPlan } from './features/NewPlan';
 import { NewRoutine } from './features/NewRoutine';
@@ -10,7 +11,6 @@ import { SharedView } from './features/SharedView';
 import { migrateItemCategories, themeAtom, useRoute } from './lib/store';
 
 export default function App() {
-  const route = useRoute();
   const theme = useAtomValue(themeAtom);
 
   useEffect(() => { migrateItemCategories(); }, []);
@@ -28,6 +28,14 @@ export default function App() {
     return () => dark.removeEventListener('change', apply);
   }, [theme]);
 
+  return <>
+    <Screen />
+    <AiConsent />
+  </>;
+}
+
+function Screen() {
+  const route = useRoute();
   if (route.screen === 'view') return <SharedView key={route.token} token={route.token} />;
   if (route.screen === 'new') return route.kind === 'plan' ? <NewPlan /> : route.kind === 'routine' ? <NewRoutine /> : <NewStart />;
   if (route.screen === 'profile') return <Profile />;

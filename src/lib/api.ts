@@ -25,6 +25,7 @@ export type Shared = Access & { plan: Plan };
 export const api = {
   login: (email: string, password: string) => post<Session>('/auth/login', { email, password }),
   signup: (email: string, password: string, name: string) => post<Session>('/auth/signup', { email, password, name }),
+  deleteAccount: (token: string, password: string) => post('/account/delete', { password }, token),
   me: (token: string) => post<Features & { user: Session['user']; profile: Profile | null; plans: Shared[] }>('/me', {}, token),
   saveProfile: (token: string, profile: Profile) => post('/profile/save', { profile }, token),
   savePlan: (token: string, plan: Plan) => post<{ stale: false } | ({ stale: true } & Shared)>('/plan/save', { plan }, token),

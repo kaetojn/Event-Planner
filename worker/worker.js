@@ -205,11 +205,17 @@ async function createAccount(env, request, { email, password, name }) {
   // Plans someone shared with this email before the account existed are waiting for it.
   const pending = (await env.DB.get(`pending:${address}`, 'json')) || [];
   const first = String(name || '').trim().slice(0, 40);
-  const user = { id: randomId(9), email: address, name: first, salt, hash: await hashPassword(String(password), salt), v: 1, plans: pending, profile: first ? { name: first, home: '', interests: [], pace: 'balanced', spend: 'mid', avoid: '' } : null, created: stamp() };
+  const user = { id: randomId(9), email: address, name: first, salt, hash: await hashPassword(String(password), salt), v: firstVersion(), plans: pending, profile: first ? { name: first, home: '', interests: [], pace: 'balanced', spend: 'mid', avoid: '' } : null, created: stamp() };
   await putUser(env, user);
   if (pending.length) await env.DB.delete(`pending:${address}`);
   return user;
 }
+
+/**
+ * Sign-ins carry the account's email and version. A new account starts at a random version, so a sign-in
+ * left over from a deleted account never opens a new account made later with the same email.
+ */
+const firstVersion = () => crypto.getRandomValues(new Uint32Array(1))[0];
 
 const sessionFor = (env, user) => sign(env, { typ: 'session', em: user.email, v: user.v, exp: now() + 90 * DAY });
 
@@ -324,6 +330,27 @@ async function route(request, env, path) {
   if (path === '/account/signout-everywhere') {
     user.v += 1;
     await putUser(env, user);
+    return ok({});
+  }
+
+  // Deletes the account and everything it owns. Plans it made are deleted for everyone they were shared with;
+  // plans others shared with it stay, without it as an editor. Asks for the password again, since it cannot be undone.
+  if (path === '/account/delete') {
+    const { password } = await readJson(request);
+    await checkPassword(env, request, user.email, password);
+    for (const id of user.plans || []) {
+      const doc = await getDoc(env, id);
+      if (!doc) continue;
+      if (doc.owner === user.email) {
+        if (doc.view) await env.DB.delete(`view:${doc.view}`);
+        await env.DB.delete(`plan:${id}`);
+      } else if (doc.editors.includes(user.email)) {
+        doc.editors = doc.editors.filter(e => e !== user.email);
+        await putDoc(env, doc);
+      }
+    }
+    await env.DB.delete(`pending:${user.email}`);
+    await env.DB.delete(`user:${user.email}`);
     return ok({});
   }
 

@@ -7,7 +7,7 @@ import { Button, Check, Field, SelectField, Sheet, useSwipe } from '@/components
 import { TRAVEL_WORD, useLegs } from '@/lib/legs';
 import { api } from '@/lib/api';
 import { downloadItemCalendar, googleCalendarUrl } from '@/lib/calendar';
-import { featuresAtom, go, patchItem, profileAtom, removeItem, saveItem, sessionAtom, updatePlan } from '@/lib/store';
+import { featuresAtom, go, patchItem, profileAtom, removeItem, saveItem, sessionAtom, updatePlan, withAiConsent } from '@/lib/store';
 import { absolute, dayOrigin, DEFAULT_LENGTH, defaultStart, findOverlap, fromAbsolute, isPinned, nextFreeStart, originIsLocated, retime, spanOf, step, type Origin } from '@/lib/schedule';
 import { addMinutes, clock, longDay, money, ordered, shortDay, span, toMin, uid, zonedIso } from '@/lib/time';
 import { CATEGORY_ACCENT, ITEM_ACCENTS, ITEM_CATEGORIES, PARTS, normalizeItemCategory, type Day, type Item, type ItemAccent, type ItemCategory, type Plan, type Travel } from '@/lib/types';
@@ -116,6 +116,7 @@ export function Timeline({ plan, day, onAdd }: { plan: Plan; day: Day; onAdd: ()
   const firstFlightId = flights[0]?.item.id;
   const arrivalFlightId = outboundArrivalFlightId(flights);
   const canSuggest = !!session && features.ai;
+  const suggestFor = (w: { from: string; to: string }) => withAiConsent(() => setWindow(w));
   const suggest = window && <SuggestSheet plan={plan} day={day} from={window.from} to={window.to} onClose={() => setWindow(null)} />;
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(null), 6000); return () => clearTimeout(timer); }, [toast]);
 
@@ -174,7 +175,7 @@ export function Timeline({ plan, day, onAdd }: { plan: Plan; day: Day; onAdd: ()
         <OriginRow origin={origin} />
         <p className="font-serif text-[28px] leading-tight font-medium">Nothing planned for this day yet.</p>
         <div className="flex flex-wrap gap-2">
-          {canSuggest && <Button variant="primary" onClick={() => setWindow({ from: '09:00', to: '21:00' })}>Suggest a day</Button>}
+          {canSuggest && <Button variant="primary" onClick={() => suggestFor({ from: '09:00', to: '21:00' })}>Suggest a day</Button>}
           <Button variant="soft" onClick={onAdd}>Add the first thing</Button>
         </div>
         {suggest}
@@ -223,7 +224,7 @@ export function Timeline({ plan, day, onAdd }: { plan: Plan; day: Day; onAdd: ()
               {next && !dragged && <Trail mode={mode} leg={leg} gap={gap} tight={tight} next={next} fix={fix}
                 leaveBy={leg && next.start ? clock(hhmm(toMin(next.start) - leg)) : null}
                 actions={gap !== null && gap >= 120 && here && next.start ? <>
-                  {canSuggest && <button type="button" className="h-11 font-bold text-accent underline-offset-4 hover:underline" onClick={() => setWindow({ from: fromAbsolute(here.to).time, to: next.start! })}>Suggest something nearby</button>}
+                  {canSuggest && <button type="button" className="h-11 font-bold text-accent underline-offset-4 hover:underline" onClick={() => suggestFor({ from: fromAbsolute(here.to).time, to: next.start! })}>Suggest something nearby</button>}
                   <button type="button" className="h-11 font-bold text-ink underline-offset-4 hover:underline" onClick={onAdd}>Add something</button>
                 </> : null} />}
             </div>
@@ -232,7 +233,7 @@ export function Timeline({ plan, day, onAdd }: { plan: Plan; day: Day; onAdd: ()
         {insertBefore === 'end' && <DropLine />}
       </div>
       {canSuggest && lastEnds !== null && lastEnds <= 20 * 60 && (
-        <Button variant="soft" className="mt-6 self-start" onClick={() => setWindow({ from: hhmm(lastEnds), to: '22:00' })}>Suggest something for later</Button>
+        <Button variant="soft" className="mt-6 self-start" onClick={() => suggestFor({ from: hhmm(lastEnds), to: '22:00' })}>Suggest something for later</Button>
       )}
       {editing && <ItemSheet plan={plan} day={day} item={editing} onClose={() => setEditing(null)} />}
       {timing && <TimeSheet plan={plan} day={day} item={timing} onClose={() => setTiming(null)} />}

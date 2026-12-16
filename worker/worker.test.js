@@ -14,6 +14,10 @@ class MemoryDB {
   async put(key, value) {
     this.#values.set(key, String(value));
   }
+
+  async delete(key) {
+    this.#values.delete(key);
+  }
 }
 
 function context() {
@@ -233,4 +237,63 @@ test('checklist suggestions drop tasks already on the list and anything that is 
   const tasks = await suggestTasks({}, plan, async (_env, _system, prompt) => { sent = prompt; return ['pack', 'Bring a dry bag', 42, 'Bring a dry bag', '']; });
   assert.deepEqual(tasks, ['Bring a dry bag']);
   assert.match(sent, /Canoe/);
+});
+
+/* Account deletion, through the app's API as the app calls it. */
+
+const appEnv = () => ({ DB: new MemoryDB(), AUTH_SECRET: 'test-secret-that-is-long-enough' });
+
+async function call(env, path, body = {}, token) {
+  const res = await worker.fetch(new Request(`https://plan-a.test${path}`, {
+    method: 'POST',
+    headers: { origin: 'http://localhost:5173', 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify(body),
+  }), env);
+  return { status: res.status, body: await res.json() };
+}
+
+const signup = async (env, email) => (await call(env, '/auth/signup', { email, password: 'password-123', name: email.split('@')[0] })).body.token;
+const blankPlan = (id, title) => ({ id, title, days: [], tasks: [], costs: [], updatedAt: '2026-12-16T00:00:00.000Z' });
+
+test('deleting an account removes the account, its plans and their view links, and leaves other people\'s plans', async () => {
+  const env = appEnv();
+  const ana = await signup(env, 'ana@example.com');
+  const ben = await signup(env, 'ben@example.com');
+  await call(env, '/plan/save', { plan: blankPlan('ana-plan', 'Ana trip') }, ana);
+  await call(env, '/plan/invite', { id: 'ana-plan', email: 'ben@example.com' }, ana);
+  const view = (await call(env, '/plan/share', { id: 'ana-plan', on: true }, ana)).body.view;
+  await call(env, '/plan/save', { plan: blankPlan('ben-plan', 'Ben party') }, ben);
+  await call(env, '/plan/invite', { id: 'ben-plan', email: 'ana@example.com' }, ben);
+
+  const deleted = await call(env, '/account/delete', { password: 'password-123' }, ana);
+
+  assert.equal(deleted.status, 200);
+  assert.equal(await env.DB.get('user:ana@example.com'), null);
+  assert.equal(await env.DB.get('plan:ana-plan'), null);
+  assert.equal(await env.DB.get(`view:${view}`), null);
+  const benPlan = await env.DB.get('plan:ben-plan', 'json');
+  assert.deepEqual(benPlan.editors, []);
+  assert.equal((await call(env, '/me', {}, ana)).status, 401);
+  assert.deepEqual((await call(env, '/me', {}, ben)).body.plans.map(p => p.plan.id), ['ben-plan']);
+});
+
+test('deleting an account needs the password', async () => {
+  const env = appEnv();
+  const ana = await signup(env, 'ana@example.com');
+
+  const refused = await call(env, '/account/delete', { password: 'wrong-password' }, ana);
+
+  assert.equal(refused.status, 401);
+  assert.notEqual(await env.DB.get('user:ana@example.com'), null);
+});
+
+test('a sign-in from a deleted account does not open a new account made with the same email', async () => {
+  const env = appEnv();
+  const old = await signup(env, 'ana@example.com');
+  await call(env, '/account/delete', { password: 'password-123' }, old);
+
+  const fresh = await signup(env, 'ana@example.com');
+
+  assert.equal((await call(env, '/me', {}, fresh)).status, 200);
+  assert.equal((await call(env, '/me', {}, old)).status, 401);
 });

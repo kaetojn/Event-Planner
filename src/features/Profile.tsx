@@ -1,12 +1,12 @@
 import clsx from 'clsx';
-import { isNative } from '../lib/platform';
+import { isNative, WEB_URL } from '../lib/platform';
 import { useAtom, useAtomValue } from 'jotai';
 import { useState, type ReactNode } from 'react';
 import { Back, Plus, Refresh } from '@/components/icons';
 import { PlaceField } from '@/components/PlaceField';
 import { Button, Eyebrow, Field, IconButton, Page, ScreenHeading, Segmented } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
-import { go, plansAtom, profileAtom, profileSyncAtom, refreshPlans, sessionAtom, signIn, signOut, themeAtom } from '@/lib/store';
+import { aiConsentAtom, deleteAccount, go, plansAtom, profileAtom, profileSyncAtom, refreshPlans, sessionAtom, signIn, signOut, themeAtom } from '@/lib/store';
 import type { Profile as ProfileData } from '@/lib/types';
 
 const INTERESTS = ['Food and dining', 'Spa and wellness', 'Beaches', 'Nightlife', 'Art and museums', 'Shopping', 'Outdoors', 'Live music', 'Architecture', 'Sport', 'Wine and cocktails', 'Hidden gems'];
@@ -120,6 +120,7 @@ function Account() {
         <PasswordField value={password} onChange={setPassword} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} hint={mode === 'new' ? 'At least 8 characters' : undefined} />
         {error && <p className="text-[14px] font-medium text-bad" role="alert">{error}</p>}
         <Button type="submit" variant="primary" size="lg" disabled={busy || !email || !password}>{busy ? (mode === 'in' ? 'Signing in…' : 'Creating account…') : mode === 'in' ? 'Sign in' : 'Create account'}</Button>
+        {mode === 'new' && <p className="text-[13px] leading-relaxed text-muted">The <a className="underline underline-offset-4" href={`${WEB_URL}privacy.html`} target="_blank" rel="noreferrer">privacy policy</a> explains what your account keeps and how to delete it.</p>}
         <button type="button" className="h-11 self-start text-sm font-medium underline underline-offset-4" onClick={() => { setMode(mode === 'in' ? 'new' : 'in'); setError(''); }}>{mode === 'in' ? 'New here? Create an account' : 'Have an account? Sign in'}</button>
       </form>
 
@@ -134,6 +135,45 @@ function Account() {
       </Disclosure>
     </Page>
   );
+}
+
+/** Turns suggestions from Claude off or back on. Off, the app asks again before the next suggestion. */
+function AiSetting() {
+  const [consent, setConsent] = useAtom(aiConsentAtom);
+  return <section className="flex flex-col gap-3 border-t border-line pt-7">
+    <Eyebrow>Suggestions from Claude</Eyebrow>
+    <p className="text-[13px] leading-relaxed text-muted">{consent ? 'On. Plan details and your interests are sent to Anthropic when you ask for a suggestion.' : 'Off. Plan A asks before sending anything to Anthropic.'} <a className="underline underline-offset-4" href={`${WEB_URL}privacy.html`} target="_blank" rel="noreferrer">Privacy policy</a></p>
+    {consent && <Button className="self-start" onClick={() => setConsent(false)}>Turn off</Button>}
+  </section>;
+}
+
+/** Deletes the account for good. Asks for the password, since nothing can be brought back. */
+function DeleteAccount() {
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const submit = async () => {
+    setBusy(true); setError('');
+    try { await deleteAccount(password); go('/'); } catch (e) { setError(e instanceof ApiError && e.status === 401 ? 'That password is not right.' : (e as Error).message); setBusy(false); }
+  };
+
+  return <section className="flex flex-col gap-3 border-t border-line pt-7">
+    <Eyebrow>Delete account</Eyebrow>
+    {!open ? <>
+      <p className="text-[13px] leading-relaxed text-muted">Removes your account, your profile and every plan you made.</p>
+      <Button variant="danger" className="self-start border border-bad/40" onClick={() => setOpen(true)}>Delete account</Button>
+    </> : <form className="flex flex-col gap-4" onSubmit={e => { e.preventDefault(); void submit(); }}>
+      <p className="text-[15px] leading-relaxed">This deletes your account, your profile and every plan you made, including for anyone you shared them with. Their view-only links and calendar feeds stop working. Plans other people shared with you stay theirs. <span className="font-semibold">This cannot be undone.</span></p>
+      <PasswordField value={password} onChange={setPassword} autoComplete="current-password" />
+      {error && <p className="text-[14px] font-medium text-bad" role="alert">{error}</p>}
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" variant="danger" className="border border-bad/40" disabled={busy || !password}>{busy ? 'Deleting…' : 'Delete account for good'}</Button>
+        <Button disabled={busy} onClick={() => { setOpen(false); setPassword(''); setError(''); }}>Keep my account</Button>
+      </div>
+    </form>}
+  </section>;
 }
 
 /** Who the plans are for. These answers steer suggestions. */
@@ -189,7 +229,7 @@ function About() {
         <p className={clsx('text-[13px] font-medium', profileSync === 'offline' ? 'text-bad' : 'text-muted')}>{profileSync === 'saving' ? 'Saving your profile…' : profileSync === 'offline' ? "Saved on this device. We'll sync when you're online." : 'Saved'}</p>
       </section>
 
-      <Disclosure title="App & account" detail="Appearance, updates and sign out">
+      <Disclosure title="App & account" detail="Appearance, sign out and delete account">
         <Appearance divided={false} />
         <AppRefresh />
         <section className="flex flex-col gap-3 border-t border-line pt-7">
@@ -199,6 +239,8 @@ function About() {
           {accountError && <p className="text-[14px] font-medium text-bad" role="alert">{accountError}</p>}
           <Button className="self-start" disabled={busy} onClick={async () => { setBusy(true); setAccountError(''); try { await signOut(); } catch (error) { setAccountError((error as Error).message); setBusy(false); } }}>{busy ? 'Signing out…' : 'Sign out'}</Button>
         </section>
+        <AiSetting />
+        <DeleteAccount />
       </Disclosure>
     </Page>
   );
