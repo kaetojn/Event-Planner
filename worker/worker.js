@@ -13,9 +13,13 @@
 //   GOOGLE_MAPS_KEY    a Google Maps Platform key with Places API (New) and Routes API enabled.
 //                      Without it there is no place search or travel time, and suggestions are marked unchecked.
 //   AI_DAILY_LIMIT     optional. Suggestion requests a day for each account (default 30).
+//   RESEND_API_KEY     a Resend (resend.com) key, for password reset emails. Without it the app hides "Forgot password".
+//   MAIL_FROM          the sender for those emails, on a domain verified in Resend, e.g. "Plan A <hello@yourdomain.com>".
 // Binding: a KV namespace with the variable name DB (set in wrangler.toml).
 
-const ALLOWED_ORIGINS = ['https://kaetojn.github.io', 'http://localhost:5173'];
+// plan-app.ca is the website; the GitHub Pages address is its old home and stays allowed for pages still open there.
+// capacitor://localhost is the iOS app and https://localhost the Android app.
+const ALLOWED_ORIGINS = ['https://plan-app.ca', 'https://kaetojn.github.io', 'http://localhost:5173', 'capacitor://localhost', 'https://localhost'];
 const WORKER_ORIGIN = 'https://plan-a.kaetojn.workers.dev';
 const MODEL = 'claude-sonnet-5-5';
 const DAY = 86400;
@@ -204,11 +208,27 @@ async function createAccount(env, request, { email, password, name }) {
   // Plans someone shared with this email before the account existed are waiting for it.
   const pending = (await env.DB.get(`pending:${address}`, 'json')) || [];
   const first = String(name || '').trim().slice(0, 40);
-  const user = { id: randomId(9), email: address, name: first, salt, hash: await hashPassword(String(password), salt), v: 1, plans: pending, profile: first ? { name: first, home: '', interests: [], pace: 'balanced', spend: 'mid', avoid: '' } : null, created: stamp() };
+  const user = { id: randomId(9), email: address, name: first, salt, hash: await hashPassword(String(password), salt), v: firstVersion(), plans: pending, profile: first ? { name: first, home: '', interests: [], pace: 'balanced', spend: 'mid', avoid: '' } : null, created: stamp() };
   await putUser(env, user);
   if (pending.length) await env.DB.delete(`pending:${address}`);
   return user;
 }
+
+/** Sends a plain-text email through Resend. */
+async function sendMail(env, to, subject, text) {
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ from: env.MAIL_FROM, to: [to], subject, text }),
+  });
+  if (!res.ok) throw new HttpError(502, 'The email could not be sent. Try again in a few minutes.');
+}
+
+/**
+ * Sign-ins carry the account's email and version. A new account starts at a random version, so a sign-in
+ * left over from a deleted account never opens a new account made later with the same email.
+ */
+const firstVersion = () => crypto.getRandomValues(new Uint32Array(1))[0];
 
 const sessionFor = (env, user) => sign(env, { typ: 'session', em: user.email, v: user.v, exp: now() + 90 * DAY });
 
@@ -279,7 +299,7 @@ async function app(request, env, url) {
 
 async function route(request, env, path) {
   const ok = body => jsonResponse(200, { ok: true, ...body });
-  const features = { ai: !!env.ANTHROPIC_API_KEY, places: !!env.GOOGLE_MAPS_KEY };
+  const features = { ai: !!env.ANTHROPIC_API_KEY, places: !!env.GOOGLE_MAPS_KEY, reset: !!(env.RESEND_API_KEY && env.MAIL_FROM) };
 
   if (path === '/config') return ok(features);
 
@@ -291,6 +311,48 @@ async function route(request, env, path) {
 
   if (path === '/auth/signup') {
     const user = await createAccount(env, request, await readJson(request));
+    return ok({ token: await sessionFor(env, user), user: publicUser(user) });
+  }
+
+  // Forgot password, step 1: emails a six-digit code that works for 15 minutes. The answer is the same whether or not
+  // the email has an account, so nobody can use it to find out who has one.
+  if (path === '/auth/reset/start') {
+    if (!features.reset) throw new HttpError(501, 'Password reset is not set up yet.');
+    const { email } = await readJson(request);
+    if (!validEmail(email)) throw new HttpError(400, 'Enter a valid email address.');
+    const address = cleanEmail(email);
+    await limit(env, `reset-ip:${request.headers.get('cf-connecting-ip') || 'unknown'}`, 10, 3600, 'Too many reset emails from this connection. Try again in an hour.');
+    await limit(env, `reset-mail:${address}`, 3, 3600, 'We already sent several codes to this email. Check your inbox, or try again in an hour.');
+    if (await getUser(env, address)) {
+      const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0');
+      await env.DB.put(`reset:${address}`, JSON.stringify({ hash: await sha256(code), tries: 0 }), { expirationTtl: 900 });
+      await sendMail(env, address, `${code} is your Plan A code`, `Your code to choose a new Plan A password is ${code}.\n\nIt works for 15 minutes. If you did not ask for it, you can ignore this email and your password stays the same.`);
+    }
+    return ok({});
+  }
+
+  // Forgot password, step 2: the code and a new password. Signs out every other device and signs this one in.
+  if (path === '/auth/reset/finish') {
+    const { email, code, password } = await readJson(request);
+    const address = cleanEmail(email);
+    const saved = validEmail(address) ? await env.DB.get(`reset:${address}`, 'json') : null;
+    if (!saved) throw new HttpError(400, 'That code has expired. Ask for a new one.');
+    const right = await same(await sha256(String(code || '').trim()), saved.hash);
+    await guard(env, request, right);
+    if (!right) {
+      saved.tries += 1;
+      if (saved.tries >= 5) await env.DB.delete(`reset:${address}`);
+      else await env.DB.put(`reset:${address}`, JSON.stringify(saved), { expirationTtl: 900 });
+      throw new HttpError(401, saved.tries >= 5 ? 'Too many wrong codes. Ask for a new one.' : 'That code is not right.');
+    }
+    if (String(password || '').length < 8) throw new HttpError(400, 'Use a password of at least 8 characters.');
+    const user = await getUser(env, address);
+    if (!user) throw new HttpError(400, 'That code has expired. Ask for a new one.');
+    user.salt = randomId(12);
+    user.hash = await hashPassword(String(password), user.salt);
+    user.v += 1;
+    await putUser(env, user);
+    await env.DB.delete(`reset:${address}`);
     return ok({ token: await sessionFor(env, user), user: publicUser(user) });
   }
 
@@ -323,6 +385,27 @@ async function route(request, env, path) {
   if (path === '/account/signout-everywhere') {
     user.v += 1;
     await putUser(env, user);
+    return ok({});
+  }
+
+  // Deletes the account and everything it owns. Plans it made are deleted for everyone they were shared with;
+  // plans others shared with it stay, without it as an editor. Asks for the password again, since it cannot be undone.
+  if (path === '/account/delete') {
+    const { password } = await readJson(request);
+    await checkPassword(env, request, user.email, password);
+    for (const id of user.plans || []) {
+      const doc = await getDoc(env, id);
+      if (!doc) continue;
+      if (doc.owner === user.email) {
+        if (doc.view) await env.DB.delete(`view:${doc.view}`);
+        await env.DB.delete(`plan:${id}`);
+      } else if (doc.editors.includes(user.email)) {
+        doc.editors = doc.editors.filter(e => e !== user.email);
+        await putDoc(env, doc);
+      }
+    }
+    await env.DB.delete(`pending:${user.email}`);
+    await env.DB.delete(`user:${user.email}`);
     return ok({});
   }
 
@@ -765,7 +848,7 @@ async function readClient(env, clientId) {
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-const APP_URL = 'https://kaetojn.github.io/Event-Planner/';
+const APP_URL = 'https://plan-app.ca/';
 
 function signInPage({ params, client, error, mode }) {
   const fresh = mode === 'new';

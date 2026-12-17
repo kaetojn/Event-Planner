@@ -1,3 +1,4 @@
+import { addToCalendar, shareCalendar, type CalendarEvent } from './native';
 import { addMinutes, localStamp, zonedIso } from './time';
 import type { Item, Plan } from './types';
 
@@ -41,16 +42,39 @@ function vevent(plan: Plan, item: Item, fallbackDate: string) {
   return lines.map(fold).join('\r\n');
 }
 
-function file(name: string, events: string[]) {
+/** The same item as an event for the phone's own calendar, used in the iOS app. */
+function calendarEvent(plan: Plan, item: Item, fallbackDate: string): CalendarEvent {
+  const r = range(item, fallbackDate), here = Intl.DateTimeFormat().resolvedOptions().timeZone, zone = item.startZone ?? here;
+  const allDay = plan.kind === 'routine' && !item.start;
+  const location = item.flight?.from && item.flight?.to ? `${item.flight.from} to ${item.flight.to}` : [item.place, item.address].filter(Boolean).join(', ');
+  const notes = [item.note, item.flight?.number && [item.flight.airline, item.flight.number].filter(Boolean).join(' ')].filter(Boolean).join('\n');
+  return {
+    title: item.title,
+    start: allDay ? zonedIso(r.startDate, '00:00', here) : zonedIso(r.startDate, r.start, zone),
+    end: allDay ? zonedIso(addMinutes(r.startDate, '00:00', 1440).date, '00:00', here) : zonedIso(r.endDate, r.end, item.endZone ?? zone),
+    allDay,
+    ...(location ? { location } : {}),
+    ...(notes ? { notes } : {}),
+    ...(item.alertMinutes !== undefined ? { alertMinutes: item.alertMinutes } : {}),
+  };
+}
+
+type Entry = { item: Item; date: string };
+
+/** Puts items in a calendar: straight into Calendar in the iOS app, a shared file in the Android app, a download on the website. */
+async function file(plan: Plan, name: string, entries: Entry[]) {
+  if (await addToCalendar(entries.map(e => calendarEvent(plan, e.item, e.date)))) return;
+  const events = entries.map(e => vevent(plan, e.item, e.date));
   const text = `${['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Plan A//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', ...events, 'END:VCALENDAR'].join('\r\n')}\r\n`;
+  if (await shareCalendar(name, text)) return;
   const url = URL.createObjectURL(new Blob([text], { type: 'text/calendar;charset=utf-8' }));
   const a = document.createElement('a');
   a.href = url; a.download = `${name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'plan'}.ics`; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export const downloadItemCalendar = (plan: Plan, item: Item, date: string) => file(item.title, [vevent(plan, item, date)]);
-export const downloadPlanCalendar = (plan: Plan) => file(plan.title, plan.days.flatMap(day => day.items.filter(i => i.status !== 'skipped').map(item => vevent(plan, item, day.date))));
+export const downloadItemCalendar = (plan: Plan, item: Item, date: string) => file(plan, item.title, [{ item, date }]);
+export const downloadPlanCalendar = (plan: Plan) => file(plan, plan.title, plan.days.flatMap(day => day.items.filter(i => i.status !== 'skipped').map(item => ({ item, date: day.date }))));
 
 export function googleCalendarUrl(plan: Plan, item: Item, date: string) {
   const r = range(item, date), zone = item.startZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;

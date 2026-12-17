@@ -1,0 +1,20 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "lato",
+        "createdAt": "2026-12-16T14:06:35.296Z",
+        "reason": "design system: DESIGN.md:118 names Lato as the body and label face; the flagged file is a generated copy of the web build"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "ui\",sans-serif",
+        "createdAt": "2026-12-16T19:38:07.878Z",
+        "reason": "false positive: a parsing artifact of the fallback font stacks in public/privacy.html, which copy src/index.css:22-23 (Lato and Finlandica with system fallbacks)"
+      }
+    ]
+  }
+}

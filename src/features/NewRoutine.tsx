@@ -4,7 +4,7 @@ import { Back, Plus } from '@/components/icons';
 import { Button, Field, IconButton, Page, ScreenHeading, Segmented, SelectField } from '@/components/ui';
 import { api } from '@/lib/api';
 import { localRoutineDraft, routinePlan, weekStartFor, type RoutineDraft, type RoutineDraftInput } from '@/lib/routines';
-import { addPlan, featuresAtom, go, sessionAtom } from '@/lib/store';
+import { addPlan, featuresAtom, go, sessionAtom, withAiConsent } from '@/lib/store';
 import { clock, shortDay, today, uid } from '@/lib/time';
 import type { RoutineGoal, RoutineTemplate } from '@/lib/types';
 
@@ -55,10 +55,12 @@ export function NewRoutine() {
     location.replace(`#/plan/${plan.id}`);
   };
 
-  const buildWithAi = async () => {
+  // Claude drafts the routine only with the person's agreement. Without it, or without an account, the draft is made on the device.
+  const buildWithAi = () => session && features.ai ? withAiConsent(() => void draftRoutine(true), () => void draftRoutine(false)) : void draftRoutine(false);
+  const draftRoutine = async (useClaude: boolean) => {
     setBuilding(true); setMessage('');
     try {
-      if (session && features.ai) {
+      if (useClaude && session) {
         const response = await api.routineDraft(session.token, input);
         setDraft(response.draft);
         setMessage('Claude shaped this draft from your goals and constraints. Review every item before using it.');

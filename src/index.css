@@ -53,6 +53,8 @@
   * { min-width: 0; }
   html { -webkit-text-size-adjust: 100%; background: var(--ground); }
   body { @apply bg-ground text-ink font-sans antialiased; -webkit-tap-highlight-color: transparent; letter-spacing: .005em; }
+  /* Keep content clear of the clock and notch. Zero in a normal browser tab; the status bar's height in the iOS and Android apps and in an installed web app. */
+  body { padding-top: env(safe-area-inset-top); }
   ::selection { background: var(--tint); color: var(--ink); }
   * { scrollbar-color: var(--edge) transparent; }
   button, [role="button"], summary { cursor: pointer; }
@@ -108,3 +110,11 @@
   :root, [data-theme] { --ground: #fff; --surface: #fff; --ink: #000; --muted: #444; --line: #ccc; --brass: #6b5120; }
   body { background: #fff; }
 }
+
+/* Full-height pages leave room for the top padding above, so an empty page does not scroll. Unlayered so it wins over the utility of the same name. */
+.min-h-dvh { min-height: calc(100dvh - env(safe-area-inset-top)); }
+
+/* In the iOS and Android apps, pressing and dragging scrolls instead of selecting text, and links open without
+   the web page's press-and-hold preview, as in other apps. Typing fields still select. */
+html.native body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html.native :is(input, textarea, [contenteditable="true"]) { -webkit-user-select: text; user-select: text; }

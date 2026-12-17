@@ -1,4 +1,5 @@
 import { clock, dateRange, longDay, money, ordered } from './time';
+import { shareImage } from './native';
 import { KINDS, PARTS, type Plan } from './types';
 
 /**
@@ -70,6 +71,7 @@ export async function planImage(plan: Plan): Promise<Blob> {
 /** Opens the phone's share menu with the picture, or downloads it where sharing files is not possible. */
 export async function saveImage(plan: Plan) {
   const blob = await planImage(plan);
+  if (await shareImage(plan.title, blob)) return;
   const file = new File([blob], `${plan.title.replace(/[^\w ]+/g, '').trim() || 'plan'}.png`, { type: 'image/png' });
   if (navigator.canShare?.({ files: [file] })) {
     try { await navigator.share({ files: [file], title: plan.title }); } catch { /* the person closed the share menu */ }

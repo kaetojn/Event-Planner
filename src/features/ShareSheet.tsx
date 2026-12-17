@@ -1,4 +1,6 @@
 import { useAtomValue } from 'jotai';
+import { webBase } from '../lib/platform';
+import { printPage } from '@/lib/native';
 import { useState } from 'react';
 import { Cross } from '@/components/icons';
 import { Button, Eyebrow, IconButton, Sheet } from '@/components/ui';
@@ -19,7 +21,7 @@ export function ShareSheet({ plan, onClose }: { plan: Plan; onClose: () => void 
   const [email, setEmail] = useState('');
   const [invited, setInvited] = useState('');
   const owner = !!session && (!access || access.role === 'owner');
-  const link = access?.view ? `${location.origin}${location.pathname}#/view/${access.view}` : '';
+  const link = access?.view ? `${webBase()}#/view/${access.view}` : '';
 
   const run = async (work: () => Promise<void>) => {
     setBusy(true); setError('');
@@ -92,7 +94,7 @@ export function ShareSheet({ plan, onClose }: { plan: Plan; onClose: () => void 
         <Eyebrow>Send a copy</Eyebrow>
         <div className="grid grid-cols-2 gap-2">
           <Button onClick={() => copy('text', asText(plan))}>{copied === 'text' ? 'Copied' : 'As text'}</Button>
-          <Button onClick={() => { onClose(); setTimeout(() => print(), 350); }}>As PDF</Button>
+          <Button onClick={() => { onClose(); setTimeout(() => void printPage(plan.title), 350); }}>As PDF</Button>
           <Button onClick={() => void saveImage(plan)}>As image</Button>
           <Button onClick={() => downloadPlanCalendar(plan)}>To calendar</Button>
         </div>

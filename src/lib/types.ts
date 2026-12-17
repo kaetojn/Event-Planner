@@ -14,7 +14,7 @@ export type AlertMinutes = 0 | 5 | 10 | 15 | 30 | 60;
 /** Who can open a plan that is kept in an account. */
 export interface Access { role: 'owner' | 'editor'; owner: string; editors: string[]; view: string | null }
 export interface Session { token: string; user: { email: string; name: string } }
-export interface Features { ai: boolean; places: boolean }
+export interface Features { ai: boolean; places: boolean; reset?: boolean }
 export interface PlaceMatch { id: string; name: string; detail: string }
 export interface FoundPlace { id: string; name: string; address: string; lat: number; lng: number; type?: string }
 export interface Suggestion { title: string; start: string; end?: string; place?: string; address?: string; lat?: number; lng?: number; rating?: number; cost?: number; why: string }
