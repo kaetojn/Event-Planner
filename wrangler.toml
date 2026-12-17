@@ -9,3 +9,7 @@ keep_vars = true
 [[kv_namespaces]]
 binding = "DB"
 id = "875ef02033e5429da1bcf2ec1ec5879a"
+
+[vars]
+# Sender for password reset emails. plan-app.ca is verified in Resend; RESEND_API_KEY is a secret set in the dashboard.
+MAIL_FROM = "Plan A <hello@plan-app.ca>"
