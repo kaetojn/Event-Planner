@@ -297,3 +297,67 @@ test('a sign-in from a deleted account does not open a new account made with the
   assert.equal((await call(env, '/me', {}, fresh)).status, 200);
   assert.equal((await call(env, '/me', {}, old)).status, 401);
 });
+
+const mailEnv = () => ({ ...appEnv(), RESEND_API_KEY: 're_test', MAIL_FROM: 'Plan A <hello@example.com>' });
+
+/** Catches emails the Worker sends, and gives back the code in the latest one. */
+function catchMail() {
+  const sent = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    sent.push({ url, ...JSON.parse(init.body) });
+    return new Response('{}', { status: 200 });
+  };
+  return { sent, code: () => sent.at(-1).text.match(/\b\d{6}\b/)[0], restore: () => { globalThis.fetch = real; } };
+}
+
+test('a reset code from email sets a new password, signs out other devices and signs in', async () => {
+  const env = mailEnv();
+  const old = await signup(env, 'ana@example.com');
+  const mail = catchMail();
+  try {
+    assert.equal((await call(env, '/auth/reset/start', { email: 'Ana@Example.com ' })).status, 200);
+    assert.equal(mail.sent.length, 1);
+    assert.deepEqual(mail.sent[0].to, ['ana@example.com']);
+    assert.equal(mail.sent[0].url, 'https://api.resend.com/emails');
+
+    const done = await call(env, '/auth/reset/finish', { email: 'ana@example.com', code: mail.code(), password: 'new-password-1' });
+
+    assert.equal(done.status, 200);
+    assert.equal((await call(env, '/me', {}, done.body.token)).status, 200);
+    assert.equal((await call(env, '/me', {}, old)).status, 401);
+    assert.equal((await call(env, '/auth/login', { email: 'ana@example.com', password: 'password-123' })).status, 401);
+    assert.equal((await call(env, '/auth/login', { email: 'ana@example.com', password: 'new-password-1' })).status, 200);
+    // A code works once.
+    assert.equal((await call(env, '/auth/reset/finish', { email: 'ana@example.com', code: mail.code(), password: 'other-password' })).status, 400);
+  } finally { mail.restore(); }
+});
+
+test('asking for a reset for an email with no account looks the same and sends nothing', async () => {
+  const env = mailEnv();
+  const mail = catchMail();
+  try {
+    const res = await call(env, '/auth/reset/start', { email: 'nobody@example.com' });
+    assert.equal(res.status, 200);
+    assert.equal(mail.sent.length, 0);
+  } finally { mail.restore(); }
+});
+
+test('five wrong codes use up the reset', async () => {
+  const env = mailEnv();
+  await signup(env, 'ana@example.com');
+  const mail = catchMail();
+  try {
+    await call(env, '/auth/reset/start', { email: 'ana@example.com' });
+    const wrong = mail.code() === '000000' ? '000001' : '000000';
+    for (let i = 0; i < 5; i++) assert.equal((await call(env, '/auth/reset/finish', { email: 'ana@example.com', code: wrong, password: 'new-password-1' })).status, 401);
+    assert.equal((await call(env, '/auth/reset/finish', { email: 'ana@example.com', code: mail.code(), password: 'new-password-1' })).status, 400);
+  } finally { mail.restore(); }
+});
+
+test('reset is off until the email keys are set', async () => {
+  const env = appEnv();
+  assert.equal((await call(env, '/config')).body.reset, false);
+  assert.equal((await call(env, '/auth/reset/start', { email: 'ana@example.com' })).status, 501);
+  assert.equal((await call(mailEnv(), '/config')).body.reset, true);
+});

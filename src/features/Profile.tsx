@@ -1,7 +1,7 @@
 import clsx from 'clsx';
 import { isNative, WEB_URL } from '../lib/platform';
 import { useAtom, useAtomValue } from 'jotai';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Back, Plus, Refresh } from '@/components/icons';
 import { PlaceField } from '@/components/PlaceField';
 import { Button, Eyebrow, Field, IconButton, Page, ScreenHeading, Segmented } from '@/components/ui';
@@ -23,10 +23,10 @@ function Disclosure({ title, detail, children }: { title: string; detail: string
   </details>;
 }
 
-function PasswordField({ value, onChange, autoComplete, hint }: { value: string; onChange: (value: string) => void; autoComplete: string; hint?: string }) {
+function PasswordField({ value, onChange, autoComplete, hint, label = 'Password' }: { value: string; onChange: (value: string) => void; autoComplete: string; hint?: string; label?: string }) {
   const [shown, setShown] = useState(false);
   return <label className="flex flex-col gap-1.5">
-    <span className="text-sm font-semibold">Password</span>
+    <span className="text-sm font-semibold">{label}</span>
     <span className="relative">
       <input type={shown ? 'text' : 'password'} value={value} onChange={e => onChange(e.target.value)} autoComplete={autoComplete} minLength={hint ? 8 : undefined} required className="h-12 w-full rounded-xl border border-edge bg-surface px-3 pr-16 text-base text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20" />
       <button type="button" className="absolute inset-y-0 right-1 min-w-12 px-2 text-sm font-semibold text-muted" onClick={() => setShown(value => !value)}>{shown ? 'Hide' : 'Show'}</button>
@@ -91,12 +91,16 @@ function AppRefresh({ divided = true }: { divided?: boolean }) {
 function Account() {
   const [profile, setProfile] = useAtom(profileAtom);
   const [plans, setPlans] = useAtom(plansAtom);
-  const [mode, setMode] = useState<'in' | 'new'>('in');
+  const [mode, setMode] = useState<'in' | 'new' | 'reset'>('in');
+  const [canReset, setCanReset] = useState(false);
   const [name, setName] = useState(profile.name);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  // Signed out there is no account to read features from, so ask the server whether reset emails are set up.
+  useEffect(() => { api.config().then(c => setCanReset(!!c.reset), () => {}); }, []);
 
   const submit = async () => {
     setBusy(true); setError('');
@@ -110,6 +114,8 @@ function Account() {
     setBusy(false);
   };
 
+  if (mode === 'reset') return <ResetPassword email={email} setEmail={setEmail} back={() => { setMode('in'); setError(''); }} />;
+
   return (
     <Page className="stagger gap-8 pb-12">
       <ScreenHeading action={<IconButton label="Back to your plans" onClick={() => go('/')} className="-ml-3"><Back /></IconButton>} title={mode === 'in' ? <>Welcome <em>back</em></> : <>Create your <em>account</em></>} detail={mode === 'in' ? 'Sign in to open your plans on this device.' : 'An account keeps your plans safe, lets you share them and turns on suggestions. Plans already on this device move into it.'} />
@@ -121,7 +127,10 @@ function Account() {
         {error && <p className="text-[14px] font-medium text-bad" role="alert">{error}</p>}
         <Button type="submit" variant="primary" size="lg" disabled={busy || !email || !password}>{busy ? (mode === 'in' ? 'Signing in…' : 'Creating account…') : mode === 'in' ? 'Sign in' : 'Create account'}</Button>
         {mode === 'new' && <p className="text-[13px] leading-relaxed text-muted">The <a className="underline underline-offset-4" href={`${WEB_URL}privacy.html`} target="_blank" rel="noreferrer">privacy policy</a> explains what your account keeps and how to delete it.</p>}
-        <button type="button" className="h-11 self-start text-sm font-medium underline underline-offset-4" onClick={() => { setMode(mode === 'in' ? 'new' : 'in'); setError(''); }}>{mode === 'in' ? 'New here? Create an account' : 'Have an account? Sign in'}</button>
+        <div className="flex flex-wrap items-center justify-between gap-x-6">
+          <button type="button" className="h-11 text-sm font-medium underline underline-offset-4" onClick={() => { setMode(mode === 'in' ? 'new' : 'in'); setError(''); }}>{mode === 'in' ? 'New here? Create an account' : 'Have an account? Sign in'}</button>
+          {mode === 'in' && canReset && <button type="button" className="h-11 text-sm font-medium text-muted underline underline-offset-4" onClick={() => { setMode('reset'); setError(''); }}>Forgot password?</button>}
+        </div>
       </form>
 
       <Disclosure title="App settings" detail="Appearance, updates and this device">
@@ -133,6 +142,45 @@ function Account() {
           <Button variant="danger" className="self-start border border-bad/40" onClick={() => { if (confirm('Erase every plan on this device? This cannot be undone.')) setPlans([]); }}>Erase all plans on this device</Button>
         </section>}
       </Disclosure>
+    </Page>
+  );
+}
+
+/** Forgot password: an emailed six-digit code, then a new password. Signs in at the end. */
+function ResetPassword({ email, setEmail, back }: { email: string; setEmail: (email: string) => void; back: () => void }) {
+  const [sent, setSent] = useState(false);
+  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const send = async () => {
+    setBusy(true); setError('');
+    try { await api.resetStart(email); setSent(true); setCode(''); } catch (e) { setError(e instanceof ApiError && e.status !== 0 && e.status < 500 ? e.message : authError(e)); }
+    setBusy(false);
+  };
+  const finish = async () => {
+    setBusy(true); setError('');
+    try { await signIn(await api.resetFinish(email, code, password)); } catch (e) {
+      setError(e instanceof ApiError && e.status !== 0 && e.status < 500 ? e.message : authError(e));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Page className="stagger gap-8 pb-12">
+      <ScreenHeading action={<IconButton label="Back to sign in" onClick={back} className="-ml-3"><Back /></IconButton>} title={<>New <em>password</em></>} detail={sent ? `If ${email.trim()} has an account, a six-digit code is on its way. It works for 15 minutes.` : 'Enter the email you sign in with. We will send you a code to choose a new password.'} />
+      {!sent ? <form className="flex flex-col gap-4" onSubmit={e => { e.preventDefault(); void send(); }}>
+        <Field label="Email" type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="username" required />
+        {error && <p className="text-[14px] font-medium text-bad" role="alert">{error}</p>}
+        <Button type="submit" variant="primary" size="lg" disabled={busy || !email}>{busy ? 'Sending…' : 'Send code'}</Button>
+      </form> : <form className="flex flex-col gap-4" onSubmit={e => { e.preventDefault(); void finish(); }}>
+        <Field label="Code from the email" value={code} onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" required />
+        <PasswordField label="New password" value={password} onChange={setPassword} autoComplete="new-password" hint="At least 8 characters. You will be signed out on your other devices." />
+        {error && <p className="text-[14px] font-medium text-bad" role="alert">{error}</p>}
+        <Button type="submit" variant="primary" size="lg" disabled={busy || code.length !== 6 || password.length < 8}>{busy ? 'Saving…' : 'Save and sign in'}</Button>
+        <button type="button" className="h-11 self-start text-sm font-medium underline underline-offset-4" disabled={busy} onClick={() => void send()}>Send a new code</button>
+      </form>}
     </Page>
   );
 }

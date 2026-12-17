@@ -2,6 +2,7 @@ import { atom, getDefaultStore } from 'jotai';
 import { atomWithStorage } from 'jotai/utils';
 import { useEffect, useState } from 'react';
 import { api, ApiError } from './api';
+import { savedStorage } from './durable';
 import { daysBetween } from './time';
 import { ensureRoutineWeek, weekStartFor } from './routines';
 import { migratePartTimes } from './schedule';
@@ -11,15 +12,15 @@ import { normalizeItemCategory, type Access, type Features, type Item, type Plan
 // With an account, plans are also saved to the server and shared between devices and people.
 const keep = { getOnInit: true };
 const blank: Profile = { name: '', home: '', homeAddress: '', interests: [], pace: 'balanced', spend: 'mid', avoid: '' };
-export const plansAtom = atomWithStorage<Plan[]>('plan-a:plans', [], undefined, keep);
-export const profileAtom = atomWithStorage<Profile>('plan-a:profile', blank, undefined, keep);
-export const themeAtom = atomWithStorage<Theme>('plan-a:theme', 'system', undefined, keep);
-export const sessionAtom = atomWithStorage<Session | null>('plan-a:session', null, undefined, keep);
-export const accessAtom = atomWithStorage<Record<string, Access>>('plan-a:access', {}, undefined, keep);
-export const featuresAtom = atomWithStorage<Features>('plan-a:features', { ai: false, places: false }, undefined, keep);
+export const plansAtom = atomWithStorage<Plan[]>('plan-a:plans', [], savedStorage, keep);
+export const profileAtom = atomWithStorage<Profile>('plan-a:profile', blank, savedStorage, keep);
+export const themeAtom = atomWithStorage<Theme>('plan-a:theme', 'system', savedStorage, keep);
+export const sessionAtom = atomWithStorage<Session | null>('plan-a:session', null, savedStorage, keep);
+export const accessAtom = atomWithStorage<Record<string, Access>>('plan-a:access', {}, savedStorage, keep);
+export const featuresAtom = atomWithStorage<Features>('plan-a:features', { ai: false, places: false }, savedStorage, keep);
 export const profileSyncAtom = atom<'idle' | 'saving' | 'offline'>('idle');
 /** For each plan saved to the account, the version the server has. A plan that differs still needs saving. */
-const savedAtom = atomWithStorage<Record<string, string>>('plan-a:saved', {}, undefined, keep);
+const savedAtom = atomWithStorage<Record<string, string>>('plan-a:saved', {}, savedStorage, keep);
 export const syncAtom = atom<'idle' | 'saving' | 'offline'>('idle');
 export const lastSyncAtom = atom<string | null>(null);
 
@@ -27,7 +28,7 @@ export const lastSyncAtom = atom<string | null>(null);
  * Whether this person agreed to send plan details to Claude, Anthropic's AI, for suggestions. Asked once per device,
  * before the first suggestion, and can be turned off in the profile.
  */
-export const aiConsentAtom = atomWithStorage<boolean>('plan-a:ai-consent', false, undefined, keep);
+export const aiConsentAtom = atomWithStorage<boolean>('plan-a:ai-consent', false, savedStorage, keep);
 /** A suggestion waiting for an answer to the consent question. */
 export const aiAskAtom = atom<{ run: () => void; decline?: () => void } | null>(null);
 

@@ -32,7 +32,7 @@ Still to come: a map drawn inside the app, dragging items between days, an optio
 
 ## Worker setup
 
-Secrets, set in the Cloudflare dashboard: `AUTH_SECRET` (required, any long random string), `ANTHROPIC_API_KEY`, `GOOGLE_MAPS_KEY` (Places API (New) and Routes API enabled), and optionally `AI_DAILY_LIMIT`. The KV binding `DB` is set in `wrangler.toml`.
+Secrets, set in the Cloudflare dashboard: `AUTH_SECRET` (required, any long random string), `ANTHROPIC_API_KEY`, `GOOGLE_MAPS_KEY` (Places API (New) and Routes API enabled), and optionally `AI_DAILY_LIMIT`. For "Forgot password", add `RESEND_API_KEY` and `MAIL_FROM` (a sender on a domain verified in [Resend](https://resend.com), such as `Plan A <hello@yourdomain.com>`); without them the link stays hidden. The KV binding `DB` is set in `wrangler.toml`.
 
 GitHub repository secrets for the deploy: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
 
