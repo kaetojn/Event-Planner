@@ -33,6 +33,12 @@
 	<array>
 		<string>armv7</string>
 	</array>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Plan A adds the items of your plan to your calendar when you ask it to.</string>
+	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
+	<string>Plan A adds the items of your plan to your calendar when you ask it to.</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>

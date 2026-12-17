@@ -113,3 +113,8 @@
 
 /* Full-height pages leave room for the top padding above, so an empty page does not scroll. Unlayered so it wins over the utility of the same name. */
 .min-h-dvh { min-height: calc(100dvh - env(safe-area-inset-top)); }
+
+/* In the iOS and Android apps, pressing and dragging scrolls instead of selecting text, and links open without
+   the web page's press-and-hold preview, as in other apps. Typing fields still select. */
+html.native body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html.native :is(input, textarea, [contenteditable="true"]) { -webkit-user-select: text; user-select: text; }

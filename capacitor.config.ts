@@ -10,6 +10,10 @@ const config: CapacitorConfig = {
   webDir: 'dist',
   ios: { path: 'mobile/ios' },
   android: { path: 'mobile/android' },
+  plugins: {
+    // The splash screen stays up until the page has drawn (src/main.tsx hides it), so the app never flashes white.
+    SplashScreen: { launchAutoHide: false },
+  },
 };
 
 export default config;

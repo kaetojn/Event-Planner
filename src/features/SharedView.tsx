@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { printPage } from '@/lib/native';
 import { Button } from '@/components/ui';
 import { api } from '@/lib/api';
 import { saveImage } from '@/lib/image';
@@ -28,7 +29,7 @@ export function SharedView({ token }: { token: string }) {
     <main className="mx-auto flex min-h-dvh w-full max-w-lg animate-rise flex-col gap-6 bg-surface px-6 pt-7 pb-[max(24px,env(safe-area-inset-bottom))] print:max-w-none print:p-2">
       <Itinerary plan={state.plan} note={state.by ? `Shared by ${state.by}` : 'View only'} />
       <div className="mt-auto flex gap-2 print:hidden">
-        <Button className="h-12 flex-1 border-ink! bg-ink! text-ground!" onClick={() => print()}>Save as PDF</Button>
+        <Button className="h-12 flex-1 border-ink! bg-ink! text-ground!" onClick={() => void printPage(state.plan.title)}>Save as PDF</Button>
         <Button className="h-12 flex-1" onClick={() => void saveImage(state.plan)}>Save as image</Button>
       </div>
       <a href="#/" className="self-center text-[13px] text-muted underline underline-offset-4 print:hidden">Made with Plan A</a>
