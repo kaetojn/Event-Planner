@@ -17,8 +17,9 @@
 //   MAIL_FROM          the sender for those emails, on a domain verified in Resend, e.g. "Plan A <hello@yourdomain.com>".
 // Binding: a KV namespace with the variable name DB (set in wrangler.toml).
 
+// plan-app.ca is the website; the GitHub Pages address is its old home and stays allowed for pages still open there.
 // capacitor://localhost is the iOS app and https://localhost the Android app.
-const ALLOWED_ORIGINS = ['https://kaetojn.github.io', 'http://localhost:5173', 'capacitor://localhost', 'https://localhost'];
+const ALLOWED_ORIGINS = ['https://plan-app.ca', 'https://kaetojn.github.io', 'http://localhost:5173', 'capacitor://localhost', 'https://localhost'];
 const WORKER_ORIGIN = 'https://plan-a.kaetojn.workers.dev';
 const MODEL = 'claude-sonnet-5-5';
 const DAY = 86400;
@@ -847,7 +848,7 @@ async function readClient(env, clientId) {
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-const APP_URL = 'https://kaetojn.github.io/Event-Planner/';
+const APP_URL = 'https://plan-app.ca/';
 
 function signInPage({ params, client, error, mode }) {
   const fresh = mode === 'new';
