@@ -5,7 +5,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
  * Native projects live under mobile/ so the web app and the apps sit side by side.
  */
 const config: CapacitorConfig = {
-  appId: 'io.github.kaetojn.plana',
+  appId: 'ca.planapp.plana',
   appName: 'Plan A',
   webDir: 'dist',
   ios: { path: 'mobile/ios' },

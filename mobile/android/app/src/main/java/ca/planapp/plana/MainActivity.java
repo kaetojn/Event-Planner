@@ -1,4 +1,4 @@
-package io.github.kaetojn.plana;
+package ca.planapp.plana;
 
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;
